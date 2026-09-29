@@ -1,0 +1,40 @@
+name: Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache third-party SDKs
+        uses: actions/cache@v4
+        with:
+          path: deps/downloads
+          key: deps-${{ hashFiles('scripts/bootstrap-deps.ps1') }}
+
+      - name: Fetch SDKs
+        shell: pwsh
+        run: scripts/bootstrap-deps.ps1
+
+      - name: Build
+        shell: pwsh
+        run: scripts/build.ps1 -Config release
+
+      # GPU encoder tests report "skipped" on runners without the hardware.
+      - name: Test
+        shell: pwsh
+        run: ctest --test-dir build/windows -C Release --output-on-failure
+
+      - name: Package
+        shell: pwsh
+        run: cmake --install build/windows --config Release --prefix install
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: opticmos-windows-x64
+          path: install/
