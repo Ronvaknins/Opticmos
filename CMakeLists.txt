@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.25...3.31)
+
+project(Opticmos
+    VERSION 0.1.0
+    DESCRIPTION "Open-source multi-channel ingest recorder"
+    HOMEPAGE_URL "https://github.com/opticmos-ingest/opticmos"
+    LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
+option(OPTICMOS_WITH_DECKLINK "Build Blackmagic DeckLink capture support" ON)
+
+if(NOT WIN32)
+    # The engine is written to be portable, but capture (DeckLink COM), crash
+    # dumps and power management are only implemented for Windows so far.
+    message(WARNING "Opticmos currently targets Windows; other platforms are untested.")
+    set(OPTICMOS_WITH_DECKLINK OFF CACHE BOOL "" FORCE)
+endif()
+
+# All executables and the DLLs they need land in one folder so the build tree
+# is directly runnable.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
+
+include(OpticmosCompilerOptions)
+find_package(FFmpeg REQUIRED COMPONENTS avcodec avformat avutil swscale swresample)
+if(OPTICMOS_WITH_DECKLINK)
+    include(DeckLinkSDK)
+endif()
+
+add_subdirectory(src/core)

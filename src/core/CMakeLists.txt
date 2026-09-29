@@ -1,0 +1,18 @@
+add_library(opticmos_core STATIC
+    FfmpegUtil.cpp
+    FileNaming.cpp
+    FormatCatalog.cpp
+    Log.cpp
+    Media.cpp
+    Platform.cpp
+)
+
+target_include_directories(opticmos_core PUBLIC "${PROJECT_SOURCE_DIR}/src")
+target_compile_definitions(opticmos_core PUBLIC OPTICMOS_VERSION="${PROJECT_VERSION}")
+target_link_libraries(opticmos_core
+    PUBLIC FFmpeg::avcodec FFmpeg::avformat FFmpeg::avutil FFmpeg::swscale FFmpeg::swresample
+    PRIVATE Opticmos::options)
+
+if(WIN32)
+    target_link_libraries(opticmos_core PUBLIC ole32 oleaut32 avrt winmm dbghelp powrprof)
+endif()
