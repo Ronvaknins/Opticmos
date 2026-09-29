@@ -1,10 +1,14 @@
 add_library(opticmos_core STATIC
+    Channel.cpp
+    Engine.cpp
     FfmpegUtil.cpp
     FileNaming.cpp
     FormatCatalog.cpp
     Log.cpp
     Media.cpp
     Platform.cpp
+    Preview.cpp
+    Recorder.cpp
     sources/DeckLinkDevices.cpp
     sources/SourceFactory.cpp
     sources/StreamSource.cpp
