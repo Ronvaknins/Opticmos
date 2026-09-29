@@ -33,3 +33,4 @@ if(OPTICMOS_WITH_DECKLINK)
 endif()
 
 add_subdirectory(src/core)
+add_subdirectory(src/cli)

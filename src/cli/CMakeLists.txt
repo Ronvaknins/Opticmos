@@ -1,0 +1,5 @@
+add_executable(opticmos_cli main.cpp)
+set_target_properties(opticmos_cli PROPERTIES OUTPUT_NAME opticmos-cli)
+target_link_libraries(opticmos_cli PRIVATE opticmos_core Opticmos::options)
+opticmos_copy_runtime_dlls(opticmos_cli)
+install(TARGETS opticmos_cli RUNTIME DESTINATION bin)
