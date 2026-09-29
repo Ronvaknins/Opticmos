@@ -32,9 +32,18 @@ private:
     void buildMenus();
     void buildStatusBar();
 
+    // How the channel grid is sized: every tile gets the same width and
+    // preview height.
+    struct GridFit {
+        int columns = 1;
+        int previewHeight = 0;
+        int tileWidth = 0;
+    };
+
     ChannelTile* createTile(opticmos::Channel* channel);
+    GridFit computeFit() const;
     void relayout();
-    int columnCount() const;
+    void scheduleRelayout();
 
     void addChannel();
     void editChannel(opticmos::Channel* channel);
@@ -64,5 +73,6 @@ private:
     QLabel* statusChannels_ = nullptr;
     QLabel* statusDisk_ = nullptr;
     QDockWidget* logDock_ = nullptr;
-    int lastColumns_ = -1;
+    int placedColumns_ = -1;
+    bool relayoutPending_ = false;
 };

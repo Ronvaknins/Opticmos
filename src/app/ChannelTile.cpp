@@ -83,8 +83,7 @@ QString sourceSummary(const ChannelConfig& cfg) {
 
 ChannelTile::ChannelTile(Channel* channel, QWidget* parent) : QFrame(parent), channel_(channel) {
     setObjectName(QStringLiteral("ChannelTile"));
-    setMinimumWidth(380);
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(10, 8, 10, 10);
@@ -113,6 +112,8 @@ ChannelTile::ChannelTile(Channel* channel, QWidget* parent) : QFrame(parent), ch
     body->addWidget(preview_, 1);
     body->addWidget(meter_);
     root->addLayout(body);
+    preview_->setFixedHeight(270);  // replaced by setTileSize() from the grid
+    meter_->setFixedHeight(270);
 
     // Timer + summary
     auto* timeRow = new QHBoxLayout;
@@ -169,18 +170,17 @@ ChannelTile::ChannelTile(Channel* channel, QWidget* parent) : QFrame(parent), ch
     refreshStatus();
 }
 
-void ChannelTile::resizeEvent(QResizeEvent* e) {
-    QFrame::resizeEvent(e);
-    // Keep the preview 16:9 for whatever width the grid column gives us. A fixed
-    // allowance for the meters (not their actual width) keeps every tile in a
-    // row the same height regardless of its audio channel count.
-    const QMargins m = layout()->contentsMargins();
-    const int previewWidth = width() - m.left() - m.right() - 72;
-    const int h = std::max(135, previewWidth * 9 / 16);
-    if (preview_->height() != h) {
-        preview_->setFixedHeight(h);
-        meter_->setFixedHeight(h);
-    }
+int ChannelTile::chromeHeight() const {
+    ensurePolished();  // stylesheet fonts/paddings change the answer
+    // The preview has a fixed height, so the layout's size hint is chrome + preview.
+    return sizeHint().height() - preview_->maximumHeight();
+}
+
+void ChannelTile::setTileSize(int width, int previewHeight) {
+    if (this->width() == width && preview_->maximumHeight() == previewHeight) return;
+    setFixedWidth(width);
+    preview_->setFixedHeight(previewHeight);
+    meter_->setFixedHeight(previewHeight);
 }
 
 void ChannelTile::mouseDoubleClickEvent(QMouseEvent*) {

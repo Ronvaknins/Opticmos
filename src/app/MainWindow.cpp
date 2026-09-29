@@ -26,6 +26,7 @@
 #include <QMessageBox>
 #include <QProgressDialog>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStatusBar>
@@ -53,6 +54,7 @@ MainWindow::MainWindow(Engine& engine, QWidget* parent) : QMainWindow(parent), e
     grid_ = new QGridLayout;
     grid_->setSpacing(12);
     hostLayout->addLayout(grid_);
+    hostLayout->setAlignment(grid_, Qt::AlignHCenter);
     emptyState_ = new QLabel(tr("No channels yet.\nClick \"Add channel\" to set up your first encoder."), gridHost_);
     emptyState_->setObjectName(QStringLiteral("EmptyState"));
     emptyState_->setAlignment(Qt::AlignCenter);
@@ -126,10 +128,7 @@ void MainWindow::buildToolbar() {
     columns_ = new QComboBox(tb);
     columns_->addItem(tr("Auto"), 0);
     for (int n = 1; n <= 6; ++n) columns_->addItem(tr("%1 per row").arg(n), n);
-    connect(columns_, &QComboBox::currentIndexChanged, this, [this] {
-        lastColumns_ = -1;
-        relayout();
-    });
+    connect(columns_, &QComboBox::currentIndexChanged, this, &MainWindow::relayout);
     tb->addWidget(columns_);
 
     auto* spacer = new QWidget(tb);
@@ -185,33 +184,80 @@ ChannelTile* MainWindow::createTile(Channel* channel) {
     return tile;
 }
 
-int MainWindow::columnCount() const {
+namespace {
+constexpr int kMinPreviewHeight = 150;  // below this, scroll instead of shrinking further
+constexpr int kScrollTileWidth = 480;   // tile width target when scrolling
+} // namespace
+
+MainWindow::GridFit MainWindow::computeFit() const {
+    GridFit fit;
     const int n = static_cast<int>(tiles_.size());
-    if (n == 0) return 1;
+    if (n == 0) return fit;
+
+    const QMargins m = gridHost_->layout()->contentsMargins();
+    const int spacing = grid_->spacing();
+    const QScrollBar* vbar = scroll_->verticalScrollBar();
+    // Width as if no scrollbar were shown: in fit mode there is none.
+    const int fullW = scroll_->viewport()->width() + (vbar->isVisible() ? vbar->width() : 0) - m.left() - m.right();
+    const int availH = scroll_->viewport()->height() - m.top() - m.bottom();
+
+    int chrome = 0;
+    for (ChannelTile* t : tiles_) chrome = std::max(chrome, t->chromeHeight());
+    const int side = ChannelTile::kSideChrome;
     const int fixed = columns_->currentData().toInt();
-    if (fixed > 0) return std::min(fixed, n);
-    // Leave room for a vertical scrollbar so adding it does not flip the column count.
-    const int byWidth = std::max(1, (scroll_->viewport()->width() - 24 - 14) / 420);
-    const int square = static_cast<int>(std::ceil(std::sqrt(static_cast<double>(n))));
-    return std::clamp(square, 1, byWidth);
+    const int first = fixed > 0 ? std::min(fixed, n) : 1;
+    const int last = fixed > 0 ? first : n;
+
+    // 1) Fit every tile in the visible area, picking the column count that
+    //    gives the largest 16:9 preview.
+    for (int cols = first; cols <= last; ++cols) {
+        const int rows = (n + cols - 1) / cols;
+        const int cellW = (fullW - spacing * (cols - 1)) / cols;
+        if (cellW < ChannelTile::kMinWidth) break;  // more columns only get narrower
+        const int cellH = (availH - spacing * (rows - 1)) / rows - 2;  // -2: rounding safety
+        const int preview = std::min((cellW - side) * 9 / 16, cellH - chrome);
+        if (preview > fit.previewHeight) fit = {cols, preview, cellW};
+    }
+    if (fit.previewHeight >= kMinPreviewHeight) {
+        // Don't stretch tiles wider than their preview needs (avoids side bars).
+        fit.tileWidth = std::clamp(fit.previewHeight * 16 / 9 + side, ChannelTile::kMinWidth, fit.tileWidth);
+        return fit;
+    }
+
+    // 2) Too many channels for one screen: size tiles by width and scroll.
+    const int scrollW = fullW - vbar->sizeHint().width();
+    int cols = fixed > 0 ? fixed : std::max(1, (scrollW + spacing) / (kScrollTileWidth + spacing));
+    cols = std::clamp(cols, 1, n);
+    const int cellW = std::max(ChannelTile::kMinWidth, (scrollW - spacing * (cols - 1)) / cols);
+    return {cols, std::max(kMinPreviewHeight, (cellW - side) * 9 / 16), cellW};
 }
 
 void MainWindow::relayout() {
-    const int cols = columnCount();
-    if (cols == lastColumns_ && grid_->count() == static_cast<int>(tiles_.size())) return;
-    lastColumns_ = cols;
+    relayoutPending_ = false;
+    emptyState_->setVisible(tiles_.empty());
+    if (tiles_.empty()) return;
+
+    const GridFit fit = computeFit();
+    for (ChannelTile* t : tiles_) t->setTileSize(fit.tileWidth, fit.previewHeight);
+    if (fit.columns == placedColumns_ && grid_->count() == static_cast<int>(tiles_.size())) return;
+
+    placedColumns_ = fit.columns;
     for (ChannelTile* t : tiles_) grid_->removeWidget(t);
-    for (int c = 0; c < grid_->columnCount(); ++c) grid_->setColumnStretch(c, 0);
     for (size_t i = 0; i < tiles_.size(); ++i) {
-        grid_->addWidget(tiles_[i], static_cast<int>(i) / cols, static_cast<int>(i) % cols, Qt::AlignTop);
+        grid_->addWidget(tiles_[i], static_cast<int>(i) / fit.columns, static_cast<int>(i) % fit.columns, Qt::AlignTop);
         tiles_[i]->show();
     }
-    for (int c = 0; c < cols; ++c) grid_->setColumnStretch(c, 1);
-    emptyState_->setVisible(tiles_.empty());
+}
+
+void MainWindow::scheduleRelayout() {
+    // Resizes arrive in bursts (window drag, scrollbar toggling); lay out once.
+    if (relayoutPending_) return;
+    relayoutPending_ = true;
+    QTimer::singleShot(0, this, &MainWindow::relayout);
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* e) {
-    if (watched == scroll_->viewport() && e->type() == QEvent::Resize) relayout();
+    if (watched == scroll_->viewport() && e->type() == QEvent::Resize) scheduleRelayout();
     return QMainWindow::eventFilter(watched, e);
 }
 
@@ -247,7 +293,6 @@ void MainWindow::addChannel() {
     if (dlg.exec() != QDialog::Accepted) return;
     Channel* ch = engine_.addChannel(dlg.config());
     tiles_.push_back(createTile(ch));
-    lastColumns_ = -1;
     relayout();
     ch->startInput();
     saveConfig();
@@ -279,7 +324,6 @@ void MainWindow::removeChannel(Channel* channel) {
         tiles_.erase(it);
     }
     engine_.removeChannel(channel->id());
-    lastColumns_ = -1;
     relayout();
     saveConfig();
 }

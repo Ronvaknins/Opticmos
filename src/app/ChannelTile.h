@@ -19,6 +19,17 @@ public:
 
     opticmos::Channel* channel() const { return channel_; }
 
+    // Narrowest tile that still fits the header and controls.
+    static constexpr int kMinWidth = 380;
+    // Horizontal space a tile needs besides the preview: margins, frame and an
+    // allowance for the meters (fixed, so tiles in a row share one height).
+    static constexpr int kSideChrome = 20 + 2 + 72;
+
+    // Height of everything except the preview (header, timer, info, buttons).
+    int chromeHeight() const;
+    // Applied by the main window's grid layout.
+    void setTileSize(int width, int previewHeight);
+
     void refreshPreview();  // display rate: preview image and meters
     void refreshStatus();   // a few times per second: text, badges, buttons
 
@@ -31,7 +42,6 @@ signals:
 
 protected:
     void mouseDoubleClickEvent(QMouseEvent* e) override;
-    void resizeEvent(QResizeEvent* e) override;
 
 private:
     void setPill(const QString& text, const QColor& color);
