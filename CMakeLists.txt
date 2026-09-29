@@ -13,6 +13,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 option(OPTICMOS_WITH_DECKLINK "Build Blackmagic DeckLink capture support" ON)
+option(OPTICMOS_BUILD_TESTS "Build the test suite" ON)
 
 if(NOT WIN32)
     # The engine is written to be portable, but capture (DeckLink COM), crash
@@ -34,3 +35,7 @@ endif()
 
 add_subdirectory(src/core)
 add_subdirectory(src/cli)
+if(OPTICMOS_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
