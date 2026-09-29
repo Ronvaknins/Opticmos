@@ -46,8 +46,10 @@ int main(int argc, char** argv) {
     cli.process(app);
     if (cli.isSet(configDirOpt)) configstore::setConfigDirectory(cli.value(configDirOpt));
 
-    // Two instances would fight over capture devices and output files.
-    QLockFile instanceLock(QDir::temp().filePath(QStringLiteral("opticmos-ingest.lock")));
+    // Two instances of the same setup would fight over capture devices and
+    // output files. Separate --config-dir profiles each get their own lock.
+    QDir().mkpath(configstore::configDirectory());
+    QLockFile instanceLock(configstore::configDirectory() + QStringLiteral("/opticmos.lock"));
     if (!instanceLock.tryLock(200)) {
         QMessageBox::warning(nullptr, QStringLiteral("Opticmos"), QObject::tr("Opticmos is already running."));
         return 1;
