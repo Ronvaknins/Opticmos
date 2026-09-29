@@ -1,0 +1,21 @@
+# Build output
+/build/
+/out/
+/install/
+
+# Third-party binaries fetched by scripts/bootstrap-deps.ps1
+/deps/
+
+# IDE
+/.vs/
+/.vscode/*
+!/.vscode/extensions.json
+*.user
+CMakeUserPresets.json
+
+# Test recordings
+*.mov
+*.mp4
+*.mxf
+*.mkv
+*.ts
