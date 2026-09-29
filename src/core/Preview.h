@@ -26,9 +26,10 @@ struct PreviewImage {
 
 using PreviewImagePtr = std::shared_ptr<const PreviewImage>;
 
-// Downscales the most recent frame at a limited rate on its own low-priority
-// thread. Capture threads only swap a pointer, so a slow or hidden preview can
-// never delay capture or recording.
+// Downscales frames for display on its own low-priority thread. Capture
+// threads only swap a pointer, so a slow or hidden preview can never delay
+// capture or recording. Sources faster than maxFps are decimated by a whole
+// factor (every 2nd frame of 50p, ...) so motion stays evenly spaced.
 class PreviewGenerator {
 public:
     PreviewGenerator(int maxWidth = 640, int maxFps = 30);
@@ -51,6 +52,7 @@ private:
     std::mutex mutex_;
     std::condition_variable cv_;
     VideoFramePtr pending_;
+    uint64_t submitted_ = 0;
     mutable std::mutex latestMutex_;
     PreviewImagePtr latest_;
     uint64_t sequence_ = 0;

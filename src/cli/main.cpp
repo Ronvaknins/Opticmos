@@ -7,15 +7,19 @@
 #include "core/Log.h"
 #include "core/Platform.h"
 #include "core/sources/DeckLinkDevices.h"
+#include "core/sources/Source.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
+#include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 using namespace opticmos;
 
@@ -32,6 +36,7 @@ void printUsage() {
         "Usage:\n"
         "  opticmos-cli devices                 List DeckLink inputs and usable encoders\n"
         "  opticmos-cli record [options]        Record one channel until Ctrl+C or --duration\n"
+        "  opticmos-cli analyze [input options] Measure how smoothly an input delivers frames (--duration, default 20 s)\n"
         "\n"
         "Input:\n"
         "  --source test|decklink|stream       (default: test)\n"
@@ -39,6 +44,7 @@ void printUsage() {
         "  --device N                          DeckLink device index (default 0)\n"
         "  --mode FOURCC|auto                  DeckLink display mode, e.g. Hi50, Hp25 (default auto)\n"
         "  --capture-10bit                     DeckLink: capture v210 instead of 8-bit\n"
+        "  --no-hw-decode                      stream: decode on the CPU instead of D3D11VA\n"
         "  --size WxH  --fps N[/D]             test pattern geometry (default 1920x1080, 25)\n"
         "  --interlaced                        test pattern: top field first (--fps 25 gives 50i)\n"
         "  --audio-channels N                  channels to capture and record (default 2)\n"
@@ -106,13 +112,13 @@ bool parseRate(const std::string& s, Rational& out) {
     return false;
 }
 
-int record(int argc, char** argv) {
-    ChannelConfig cfg;
+// Parses the options shared by `record` and `analyze`. Returns 0 on success,
+// otherwise the process exit code.
+int parseOptions(int argc, char** argv, ChannelConfig& cfg, double& duration) {
     cfg.id = "cli";
     cfg.name = "CLI";
     cfg.video.encoder = "h264_nvenc";
     cfg.output.directory = pathUtf8(std::filesystem::current_path());
-    double duration = 0.0;
 
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
@@ -132,6 +138,7 @@ int record(int argc, char** argv) {
         } else if (a == "--device") cfg.source.deckLinkIndex = std::stoi(next());
         else if (a == "--mode") cfg.source.deckLinkMode = next();
         else if (a == "--capture-10bit") cfg.source.tenBit = true;
+        else if (a == "--no-hw-decode") cfg.source.hardwareDecode = false;
         else if (a == "--interlaced") cfg.source.interlaced = true;
         else if (a == "--size") std::sscanf(next().c_str(), "%dx%d", &cfg.source.width, &cfg.source.height);
         else if (a == "--fps") {
@@ -169,6 +176,110 @@ int record(int argc, char** argv) {
             return 2;
         }
     }
+    return 0;
+}
+
+// Measures how evenly an input delivers frames: arrival-interval statistics
+// (what the preview and recorder experience) and gaps in the source's own
+// timestamps (frames missing upstream).
+class ArrivalProbe final : public SourceSink {
+public:
+    struct Sample {
+        std::chrono::steady_clock::time_point arrival;
+        TimeUs pts;
+    };
+
+    void onVideoFrame(VideoFramePtr frame) override {
+        std::lock_guard lock(mutex_);
+        samples_.push_back({std::chrono::steady_clock::now(), frame->pts});
+        format_ = frame->format;
+    }
+    void onAudioFrame(AudioFramePtr) override { ++audioFrames_; }
+    void onSourceState(SourceState, const std::string&) override {}
+
+    std::vector<Sample> samples() {
+        std::lock_guard lock(mutex_);
+        return samples_;
+    }
+    VideoFormat format() {
+        std::lock_guard lock(mutex_);
+        return format_;
+    }
+    int64_t audioFrames() const { return audioFrames_; }
+
+private:
+    std::mutex mutex_;
+    std::vector<Sample> samples_;
+    VideoFormat format_;
+    std::atomic<int64_t> audioFrames_{0};
+};
+
+int analyze(int argc, char** argv) {
+    ChannelConfig cfg;
+    double duration = 20.0;
+    if (int rc = parseOptions(argc, argv, cfg, duration)) return rc;
+    if (duration <= 0) duration = 20.0;
+
+    auto source = createSource(cfg.source);
+    if (!source) {
+        std::fprintf(stderr, "This input type is not available in this build\n");
+        return 2;
+    }
+    ArrivalProbe probe;
+    std::fprintf(stderr, "Analyzing %s for %.0f s...\n", source->description().c_str(), duration);
+    source->start(&probe);
+    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(static_cast<int64_t>(duration * 1000));
+    while (!g_interrupted && std::chrono::steady_clock::now() < until) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    source->stop();
+
+    auto samples = probe.samples();
+    const VideoFormat fmt = probe.format();
+    if (samples.size() < 10 || !fmt.valid()) {
+        std::printf("Not enough video received (%zu frames)\n", samples.size());
+        return 3;
+    }
+    // Skip the first 2 s: connection set-up is not steady state.
+    const auto warm = samples.front().arrival + std::chrono::seconds(2);
+    std::vector<double> intervals;
+    for (size_t i = 1; i < samples.size(); ++i)
+        if (samples[i].arrival >= warm)
+            intervals.push_back(std::chrono::duration<double, std::milli>(samples[i].arrival - samples[i - 1].arrival).count());
+    if (intervals.empty()) {
+        std::printf("Not enough video received after warm-up\n");
+        return 3;
+    }
+    const double frameMs = static_cast<double>(fmt.frameDurationUs()) / 1000.0;
+    int64_t late = 0, bursts = 0, missing = 0;
+    for (double v : intervals) {
+        if (v > 2.0 * frameMs) ++late;
+        if (v < 0.25 * frameMs) ++bursts;
+    }
+    for (size_t i = 1; i < samples.size(); ++i) {
+        const double d = static_cast<double>(samples[i].pts - samples[i - 1].pts) / 1000.0;
+        if (d > 1.5 * frameMs) missing += static_cast<int64_t>(std::lround(d / frameMs)) - 1;
+    }
+    std::vector<double> sorted = intervals;
+    std::sort(sorted.begin(), sorted.end());
+    auto pct = [&](double q) { return sorted[static_cast<size_t>(q * static_cast<double>(sorted.size() - 1))]; };
+    const double seconds =
+        std::chrono::duration<double>(samples.back().arrival - samples.front().arrival).count();
+
+    std::printf("Input:              %s\n", fmt.describe().c_str());
+    std::printf("Video frames:       %zu in %.1f s (%.2f fps delivered, nominal %.2f)\n", samples.size(), seconds,
+                static_cast<double>(samples.size() - 1) / seconds, fmt.frameRate.toDouble());
+    std::printf("Audio frames:       %lld\n", static_cast<long long>(probe.audioFrames()));
+    std::printf("Arrival interval:   min %.1f  median %.1f  p95 %.1f  p99 %.1f  max %.1f ms (ideal %.1f)\n",
+                sorted.front(), pct(0.5), pct(0.95), pct(0.99), sorted.back(), frameMs);
+    std::printf("Late (> 2 frames):  %lld   <- visible stalls\n", static_cast<long long>(late));
+    std::printf("Bursts (< 1/4):     %lld   <- frames arriving back to back\n", static_cast<long long>(bursts));
+    std::printf("Missing in source:  %lld frame(s) (timestamp gaps upstream)\n", static_cast<long long>(missing));
+    return 0;
+}
+
+int record(int argc, char** argv) {
+    ChannelConfig cfg;
+    double duration = 0.0;
+    if (int rc = parseOptions(argc, argv, cfg, duration)) return rc;
 
     FormatCatalog::probeHardware();
     if (std::string err = FormatCatalog::validate(cfg); !err.empty()) {
@@ -241,6 +352,7 @@ int main(int argc, char** argv) {
     const std::string cmd = argv[1];
     if (cmd == "devices") return listDevices();
     if (cmd == "record") return record(argc, argv);
+    if (cmd == "analyze") return analyze(argc, argv);
     std::fprintf(stderr, "Unknown command '%s'\n\n", cmd.c_str());
     printUsage();
     return 2;

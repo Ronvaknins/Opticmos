@@ -21,7 +21,8 @@ meters, a record timer and its own controls, on a dark gray broadcast-style UI.
   detection, devices tracked by persistent ID so channels survive slot changes.
 - Network streams via FFmpeg: `srt://`, `rtsp://`, `rtmp://`, `udp://`/`rtp://`
   multicast, `http(s)://` (HLS) and files. D3D11VA hardware decoding, a no-data
-  watchdog, automatic reconnection with back-off.
+  watchdog, automatic reconnection with back-off, and a playout buffer that turns
+  bursty HLS/HTTP segment delivery into smooth real-time video.
 - Built-in test signal: colour bars, 1 kHz tone at -18 dBFS, burnt-in timecode and a
   once-per-second flash/beep for checking A/V sync.
 
@@ -107,6 +108,7 @@ capture hardware:
 
 ```powershell
 opticmos-cli devices        # DeckLink inputs + modes, usable GPU/CPU encoders
+opticmos-cli analyze --url "http://server/live/index.m3u8"   # how smoothly an input delivers frames
 opticmos-cli record --source decklink --device 0 --vcodec hevc_nvenc --bitrate 50 --container mov --out D:\Ingest
 opticmos-cli record --url "srt://10.0.0.5:9000?mode=caller" --vcodec h264_nvenc --container mp4 --duration 3600
 opticmos-cli record --interlaced --vcodec mpeg2video --container mxf --acodec pcm_s24le --audio-channels 8 --layout mono

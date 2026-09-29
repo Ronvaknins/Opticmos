@@ -75,6 +75,18 @@ new session continues from the last output timestamp plus the wall-clock time sp
 reconnecting. A network outage therefore appears in the recording as a frozen frame of
 the right length, and audio stays in sync afterwards.
 
+`StreamSource` runs two threads per session: a network thread that reads packets into
+a read-ahead buffer (up to 64 MB), and a decode thread. HLS/DASH, HTTP and file inputs
+deliver far faster than real time — an HLS client receives each segment in one burst —
+so for them the decode thread releases every video frame at its presentation time
+(audio follows, interleaved). Without this, a 2 s segment arrives as 50 frames at once:
+the preview jumps and the recorder's input queue overflows. If the buffer runs dry the
+playout clock re-anchors instead of bursting; for live inputs it plays 1% faster when
+the buffer grows well beyond its initial level (sender clock faster than ours).
+Real-time protocols (SRT, RTSP, RTMP, UDP) are passed through for the lowest latency.
+`opticmos-cli analyze` reports arrival-interval statistics and upstream timestamp gaps
+for any input.
+
 ## File safety
 
 - MOV/MP4 are written fragmented (`empty_moov` + 1 s fragments) by default: after a

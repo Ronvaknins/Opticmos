@@ -1,5 +1,6 @@
 #include "core/sources/StreamSource.h"
 
+#include "core/BoundedQueue.h"
 #include "core/Log.h"
 #include "core/Platform.h"
 
@@ -14,6 +15,12 @@ namespace opticmos {
 namespace {
 
 using steady = std::chrono::steady_clock;
+using namespace std::chrono_literals;
+
+constexpr int64_t kMaxBufferedBytes = 64LL << 20;  // compressed media read ahead of playout
+constexpr size_t kMaxBufferedPackets = 8192;
+constexpr auto kStallThreshold = 500ms;              // later than this: re-anchor instead of bursting
+constexpr auto kBaselineWindow = 15s;                // live buffer level is learned during this time
 
 int64_t nowMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(steady::now().time_since_epoch()).count();
@@ -47,13 +54,29 @@ struct StreamSource::Session {
     int aIndex = -1;
     BufferRefPtr hwDevice;
     AVPixelFormat hwPixFmt = AV_PIX_FMT_NONE;
-    bool paceToRealtime = false;
     bool announced = false;
 
+    bool paced = false;  // release video at presentation time (bursty inputs)
+    bool live = false;   // no known duration: follow the sender's clock
+
+    // Read-ahead buffer between the network and decode threads.
+    BoundedQueue<PacketPtr> packets{kMaxBufferedPackets};
+    std::atomic<int64_t> bufferedBytes{0};
+    std::atomic<int> bufferedVideo{0};
+
+    // Timestamp mapping (decode thread).
     bool haveOffset = false;
     TimeUs offsetUs = 0;
-    TimeUs firstOutUs = 0;
-    steady::time_point wallStart;
+
+    // Playout clock (decode thread).
+    bool anchored = false;
+    steady::time_point anchorWall;
+    TimeUs anchorTs = 0;
+    double speed = 1.0;
+    int baselineVideo = 0;
+    steady::time_point startedWall;
+    steady::time_point lastReport;
+    int64_t stalls = 0;
 
     ~Session() {
         vdec.reset();
@@ -110,7 +133,12 @@ void StreamSource::run() {
         lastError_ = "Connection lost";
         if (openSession(session)) {
             attempt = 0;
+            std::thread decoder([&] { decodeLoop(session); });
             readLoop(session);
+            session.packets.close();  // the decoder plays out what is buffered, then exits
+            decoder.join();
+            // A file (or other finite input) that played to its end loops straight away.
+            if (!stop_ && !session.live && session.announced && lastError_ == "End of stream") continue;
         }
         if (stop_) break;
 
@@ -159,6 +187,7 @@ bool StreamSource::openSession(Session& s) {
         opts.set("reconnect", 1);
         opts.set("reconnect_streamed", 1);
         opts.set("rw_timeout", timeoutUs);
+        opts.set("seg_max_retry", 3);  // HLS: retry a failed segment instead of dropping the session
     }
 
     // Connecting can legitimately take longer than the steady-state timeout.
@@ -234,12 +263,16 @@ bool StreamSource::openSession(Session& s) {
         }
     }
 
-    // Files (and other seekable inputs) would otherwise be read as fast as the
-    // disk allows; play them back in real time and loop at the end.
-    s.paceToRealtime = s.fmt->pb && (s.fmt->pb->seekable & AVIO_SEEKABLE_NORMAL) && scheme != "http" && scheme != "https";
+    // Segmented (HLS/DASH), HTTP and file inputs arrive much faster than real
+    // time, in bursts; play them out at their own frame rate. Files loop.
+    const std::string demuxer = s.fmt->iformat->name;
+    const bool segmented = demuxer.find("hls") != std::string::npos || demuxer.find("dash") != std::string::npos;
+    s.paced = segmented || scheme == "http" || scheme == "https" || scheme == "file";
+    s.live = s.fmt->duration == AV_NOPTS_VALUE || s.fmt->duration <= 0;
 
-    logInfo("stream", "Opened {} ({}): video {}{}, audio {}", description(), s.fmt->iformat->name, vcodec->name,
-            s.hwPixFmt != AV_PIX_FMT_NONE ? " [D3D11VA]" : "", s.adec ? acodec->name : "none");
+    logInfo("stream", "Opened {} ({}{}{}): video {}{}, audio {}", description(), demuxer, s.live ? ", live" : "",
+            s.paced ? ", paced playout" : "", vcodec->name, s.hwPixFmt != AV_PIX_FMT_NONE ? " [D3D11VA]" : "",
+            s.adec ? acodec->name : "none");
     return true;
 }
 
@@ -255,8 +288,6 @@ TimeUs StreamSource::mapTimestamp(Session& s, int64_t ts, AVRational tb) {
             base = lastOutputUs_ + std::chrono::duration_cast<std::chrono::microseconds>(now - lastOutputWall_).count();
         s.offsetUs = base - std::max<TimeUs>(raw, 0);
         s.haveOffset = true;
-        s.firstOutUs = base;
-        s.wallStart = now;
     }
 
     TimeUs out = std::max<TimeUs>(raw, 0) + s.offsetUs;
@@ -272,15 +303,60 @@ TimeUs StreamSource::mapTimestamp(Session& s, int64_t ts, AVRational tb) {
         lastOutputUs_ = out;
         lastOutputWall_ = now;
     }
+    return out;
+}
 
-    if (s.paceToRealtime) {
-        const auto due = s.wallStart + std::chrono::microseconds(out - s.firstOutUs);
-        while (!stop_ && steady::now() < due) {
-            ioDeadlineMs_ = nowMs() + config_.timeoutMs + 1000;
-            std::this_thread::sleep_for(std::min<steady::duration>(due - steady::now(), std::chrono::milliseconds(50)));
+void StreamSource::pace(Session& s, TimeUs ts, TimeUs frameDurationUs) {
+    if (!s.paced) return;
+    const auto now = steady::now();
+    if (!s.anchored) {
+        s.anchored = true;
+        s.anchorWall = s.startedWall = s.lastReport = now;
+        s.anchorTs = ts;
+        return;
+    }
+
+    auto due = s.anchorWall +
+               std::chrono::microseconds(static_cast<int64_t>(static_cast<double>(ts - s.anchorTs) / s.speed));
+    if (now - due > kStallThreshold) {
+        // The buffer ran dry (slow segment, server hiccup). Continue from here
+        // at normal speed instead of releasing the backlog in a burst.
+        ++s.stalls;
+        logDebug("stream", "{}: playout stalled {} ms", description(),
+                 std::chrono::duration_cast<std::chrono::milliseconds>(now - due).count());
+        s.anchorWall = due = now;
+        s.anchorTs = ts;
+    }
+
+    // A live sender whose clock runs slightly fast makes the buffer grow over
+    // hours (and eventually fall off an HLS playlist). Learn the normal buffer
+    // level first, then play 1% faster whenever it is well above that level.
+    if (s.live) {
+        const int buffered = s.bufferedVideo.load();
+        const int fps = static_cast<int>(1'000'000 / std::max<TimeUs>(frameDurationUs, 1000));
+        if (now - s.startedWall < kBaselineWindow) {
+            s.baselineVideo = std::max(s.baselineVideo, buffered);
+        } else {
+            double speed = s.speed;
+            if (buffered > s.baselineVideo + 5 * fps) speed = 1.01;
+            else if (buffered <= s.baselineVideo + fps) speed = 1.0;
+            if (speed != s.speed) {
+                logDebug("stream", "{}: playout speed {:.2f} (buffer {:.1f} s)", description(), speed,
+                         static_cast<double>(buffered) / fps);
+                s.anchorWall = due;
+                s.anchorTs = ts;
+                s.speed = speed;
+            }
+        }
+        if (now - s.lastReport > 60s) {
+            s.lastReport = now;
+            logDebug("stream", "{}: playout buffer {:.1f} s, speed {:.2f}, {} stall(s)", description(),
+                     static_cast<double>(buffered) / fps, s.speed, s.stalls);
         }
     }
-    return out;
+
+    while (!stop_ && steady::now() < due)
+        std::this_thread::sleep_for(std::min<steady::duration>(due - steady::now(), 50ms));
 }
 
 void StreamSource::emitVideo(Session& s, AVFrame* decoded) {
@@ -316,6 +392,8 @@ void StreamSource::emitVideo(Session& s, AVFrame* decoded) {
                                                                          : AVCOL_SPC_SMPTE170M;
     vf->pts = mapTimestamp(s, decoded->best_effort_timestamp, st->time_base);
     vf->frame = std::move(out);
+    // Video sets the pace; audio is interleaved with it and needs no waiting.
+    pace(s, vf->pts, vf->format.frameDurationUs());
 
     if (!s.announced) {
         s.announced = true;
@@ -338,27 +416,18 @@ void StreamSource::emitAudio(Session& s, AVFrame* decoded) {
 
 void StreamSource::readLoop(Session& s) {
     PacketPtr pkt = makePacket();
-    FramePtr frame = makeFrame();
-    int decodeErrors = 0;
+    // A paced live input reads ahead of playout, so waiting at the live edge
+    // for the next segment is normal; only a much longer silence is a failure.
+    const int readTimeoutMs = s.paced && s.live ? std::max(config_.timeoutMs, 20000) : config_.timeoutMs;
 
-    auto decode = [&](AVCodecContext* dec, const AVPacket* p, bool video) {
-        int ret = avcodec_send_packet(dec, p);
-        if (ret < 0 && ret != AVERROR(EAGAIN)) {
-            if (++decodeErrors % 100 == 1) logWarn("stream", "Decode error ({}x): {}", decodeErrors, averror(ret));
-            return;
-        }
-        while ((ret = avcodec_receive_frame(dec, frame.get())) >= 0) {
-            if (video) emitVideo(s, frame.get());
-            else emitAudio(s, frame.get());
-            av_frame_unref(frame.get());
-        }
-    };
+    while (!stop_ && !s.packets.closed()) {
+        while (!stop_ && s.bufferedBytes > kMaxBufferedBytes && !s.packets.closed()) std::this_thread::sleep_for(5ms);
 
-    while (!stop_) {
-        ioDeadlineMs_ = nowMs() + config_.timeoutMs;
+        ioDeadlineMs_ = nowMs() + readTimeoutMs;
         int ret = av_read_frame(s.fmt, pkt.get());
+        ioDeadlineMs_ = 0;
         if (ret == AVERROR(EAGAIN)) {
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            std::this_thread::sleep_for(5ms);
             continue;
         }
         if (ret < 0) {
@@ -367,19 +436,74 @@ void StreamSource::readLoop(Session& s) {
                 logInfo("stream", "{}: end of stream", description());
                 lastError_ = "End of stream";
             } else if (ret == AVERROR_EXIT) {
-                logWarn("stream", "{}: no data for {} ms", description(), config_.timeoutMs);
-                lastError_ = std::format("No data for {} s", config_.timeoutMs / 1000);
+                logWarn("stream", "{}: no data for {} ms", description(), readTimeoutMs);
+                lastError_ = std::format("No data for {} s", readTimeoutMs / 1000);
             } else {
                 logWarn("stream", "{}: read error: {}", description(), averror(ret));
                 lastError_ = "Read error: " + averror(ret);
             }
             break;
         }
-        if (pkt->stream_index == s.vIndex) decode(s.vdec.get(), pkt.get(), true);
-        else if (pkt->stream_index == s.aIndex && s.adec) decode(s.adec.get(), pkt.get(), false);
-        av_packet_unref(pkt.get());
+
+        const bool video = pkt->stream_index == s.vIndex;
+        if (!video && !(pkt->stream_index == s.aIndex && s.adec)) {
+            av_packet_unref(pkt.get());
+            continue;
+        }
+        PacketPtr queued = makePacket();
+        av_packet_move_ref(queued.get(), pkt.get());
+        const int size = queued->size;
+        s.bufferedBytes += size;
+        if (video) ++s.bufferedVideo;
+        if (!s.packets.push(std::move(queued))) {  // decoder has exited
+            s.bufferedBytes -= size;
+            if (video) --s.bufferedVideo;
+            break;
+        }
     }
-    ioDeadlineMs_ = 0;
+}
+
+void StreamSource::decodeLoop(Session& s) {
+    platform::configureCurrentThread("opticmos-stream-decode", platform::ThreadRole::Capture);
+    FramePtr frame = makeFrame();
+    int decodeErrors = 0;
+
+    auto decode = [&](AVCodecContext* dec, const AVPacket* p, bool video) {
+        // EAGAIN means "drain output first, then send this packet again";
+        // dropping the packet instead would lose a frame (and its references).
+        for (int attempt = 0; attempt < 2 && !stop_; ++attempt) {
+            const int sent = avcodec_send_packet(dec, p);
+            if (sent < 0 && sent != AVERROR(EAGAIN) && sent != AVERROR_EOF) {
+                if (++decodeErrors % 100 == 1) logWarn("stream", "Decode error ({}x): {}", decodeErrors, averror(sent));
+                return;
+            }
+            while (!stop_ && avcodec_receive_frame(dec, frame.get()) >= 0) {
+                if (video) emitVideo(s, frame.get());
+                else emitAudio(s, frame.get());
+                av_frame_unref(frame.get());
+            }
+            if (sent != AVERROR(EAGAIN)) return;
+        }
+    };
+
+    while (!stop_) {
+        auto item = s.packets.pop(100ms);
+        if (!item) {
+            if (s.packets.closed()) break;  // input ended and everything buffered was played
+            continue;
+        }
+        const PacketPtr& p = *item;
+        const bool video = p->stream_index == s.vIndex;
+        s.bufferedBytes -= p->size;
+        if (video) --s.bufferedVideo;
+        decode(video ? s.vdec.get() : s.adec.get(), p.get(), video);
+    }
+    if (!stop_) {
+        // Deliver frames still inside the decoders (end of file / session).
+        decode(s.vdec.get(), nullptr, true);
+        if (s.adec) decode(s.adec.get(), nullptr, false);
+    }
+    s.packets.close();  // releases the reader if it waits for buffer space
 }
 
 } // namespace opticmos

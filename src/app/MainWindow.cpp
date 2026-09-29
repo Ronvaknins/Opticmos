@@ -88,9 +88,12 @@ MainWindow::MainWindow(Engine& engine, QWidget* parent) : QMainWindow(parent), e
     }
     relayout();
 
+    // Poll previews at display rate: at 30 Hz a 25 fps source would show every
+    // fifth frame twice as long as the others.
     auto* fast = new QTimer(this);
+    fast->setTimerType(Qt::PreciseTimer);
     connect(fast, &QTimer::timeout, this, &MainWindow::refreshFast);
-    fast->start(33);
+    fast->start(16);
     auto* slow = new QTimer(this);
     connect(slow, &QTimer::timeout, this, &MainWindow::refreshSlow);
     slow->start(250);

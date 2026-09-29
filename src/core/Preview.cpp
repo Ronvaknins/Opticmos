@@ -3,6 +3,7 @@
 #include "core/Platform.h"
 
 #include <chrono>
+#include <cmath>
 
 namespace opticmos {
 
@@ -29,7 +30,12 @@ void PreviewGenerator::submit(const VideoFramePtr& frame) {
     {
         std::lock_guard lock(mutex_);
         if (stop_) return;
-        pending_ = frame;  // Older unconverted frames are simply replaced.
+        // Keep every Nth frame: dropping by time instead (whatever arrived
+        // after 1/maxFps) gives an uneven 2-1-2-1 cadence that reads as judder.
+        const double fps = frame->format.frameRate.toDouble();
+        const auto every = static_cast<uint64_t>(std::max(1.0, std::ceil(fps / std::max(1, maxFps_) - 0.01)));
+        if (submitted_++ % every != 0) return;
+        pending_ = frame;  // A frame not converted yet is simply replaced.
     }
     cv_.notify_one();
 }
@@ -46,7 +52,9 @@ void PreviewGenerator::clear() {
 
 void PreviewGenerator::run() {
     platform::configureCurrentThread("opticmos-preview", platform::ThreadRole::Preview);
-    const auto interval = std::chrono::microseconds(1'000'000 / std::max(1, maxFps_));
+    // Safety cap only (e.g. variable frame rate input); decimation in submit()
+    // already keeps the regular rate at or below maxFps.
+    const auto interval = std::chrono::microseconds(1'000'000 * 2 / (3 * std::max(1, maxFps_)));
     auto next = std::chrono::steady_clock::now();
 
     while (true) {

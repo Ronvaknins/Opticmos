@@ -322,6 +322,8 @@ void Recorder::handleVideo(const VideoFrame& in) {
         const int64_t gap = idx - seg.nextIndex;
         const auto maxFill = static_cast<int64_t>(kMaxGapFillSeconds * seg.rate.toDouble());
         if (gap <= maxFill && seg.last) {
+            logDebug("recorder", "[{}] {} frame gap in input at {:.2f} s, repeating the last frame", config_.name, gap,
+                     static_cast<double>(seg.nextIndex) * seg.rate.den / seg.rate.num);
             for (int64_t i = 0; i < gap && !failed_; ++i) {
                 FramePtr dup(av_frame_clone(seg.last.get()));
                 if (!dup) break;
