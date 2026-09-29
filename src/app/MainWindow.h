@@ -33,7 +33,7 @@ private:
     void buildStatusBar();
 
     // How the channel grid is sized: every tile gets the same width and
-    // preview height.
+    // preview-area height; the video is fitted 16:9 inside that area.
     struct GridFit {
         int columns = 1;
         int previewHeight = 0;

@@ -209,20 +209,21 @@ MainWindow::GridFit MainWindow::computeFit() const {
     const int last = fixed > 0 ? first : n;
 
     // 1) Fit every tile in the visible area, picking the column count that
-    //    gives the largest 16:9 preview.
+    //    gives the largest 16:9 video. Tiles then fill their cells edge to
+    //    edge; the preview keeps the video 16:9 inside the extra space.
+    int bestVideo = 0;
     for (int cols = first; cols <= last; ++cols) {
         const int rows = (n + cols - 1) / cols;
         const int cellW = (fullW - spacing * (cols - 1)) / cols;
         if (cellW < ChannelTile::kMinWidth) break;  // more columns only get narrower
         const int cellH = (availH - spacing * (rows - 1)) / rows - 2;  // -2: rounding safety
-        const int preview = std::min((cellW - side) * 9 / 16, cellH - chrome);
-        if (preview > fit.previewHeight) fit = {cols, preview, cellW};
+        const int video = std::min((cellW - side) * 9 / 16, cellH - chrome);
+        if (video > bestVideo) {
+            bestVideo = video;
+            fit = {cols, cellH - chrome, cellW};
+        }
     }
-    if (fit.previewHeight >= kMinPreviewHeight) {
-        // Don't stretch tiles wider than their preview needs (avoids side bars).
-        fit.tileWidth = std::clamp(fit.previewHeight * 16 / 9 + side, ChannelTile::kMinWidth, fit.tileWidth);
-        return fit;
-    }
+    if (bestVideo >= kMinPreviewHeight) return fit;
 
     // 2) Too many channels for one screen: size tiles by width and scroll.
     const int scrollW = fullW - vbar->sizeHint().width();
