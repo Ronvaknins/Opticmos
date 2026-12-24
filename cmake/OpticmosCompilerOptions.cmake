@@ -14,7 +14,9 @@ if(MSVC)
         _WIN32_WINNT=0x0A00 _CRT_SECURE_NO_WARNINGS)
     # Keep symbols for release builds so crash dumps are useful.
     target_compile_options(opticmos_options INTERFACE $<$<CONFIG:Release>:/Zi>)
-    target_link_options(opticmos_options INTERFACE $<$<CONFIG:Release>:/DEBUG /OPT:REF /OPT:ICF>)
+    # PDBALTPATH stores only the PDB's file name in the .exe, not the build machine's path.
+    target_link_options(opticmos_options INTERFACE
+        $<$<CONFIG:Release>:/DEBUG /OPT:REF /OPT:ICF /PDBALTPATH:%_PDB%>)
 else()
     target_compile_options(opticmos_options INTERFACE -Wall -Wextra -Wpedantic)
 endif()
