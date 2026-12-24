@@ -5,6 +5,7 @@
 #include "ConfigStore.h"
 #include "LogPanel.h"
 #include "Theme.h"
+#include "TransportBar.h"
 
 #include "core/FileNaming.h"
 #include "core/FormatCatalog.h"
@@ -55,7 +56,7 @@ MainWindow::MainWindow(Engine& engine, QWidget* parent) : QMainWindow(parent), e
     grid_->setSpacing(12);
     hostLayout->addLayout(grid_);
     hostLayout->setAlignment(grid_, Qt::AlignHCenter);
-    emptyState_ = new QLabel(tr("No channels yet.\nClick \"Add channel\" to set up your first encoder."), gridHost_);
+    emptyState_ = new QLabel(tr("No channels yet.\nPress \"Add channel\" below to set up your first encoder."), gridHost_);
     emptyState_->setObjectName(QStringLiteral("EmptyState"));
     emptyState_->setAlignment(Qt::AlignCenter);
     emptyState_->setMinimumHeight(300);
@@ -73,6 +74,7 @@ MainWindow::MainWindow(Engine& engine, QWidget* parent) : QMainWindow(parent), e
     addDockWidget(Qt::BottomDockWidgetArea, logDock_);
 
     buildToolbar();
+    buildTransport();
     buildMenus();
     buildStatusBar();
 
@@ -108,8 +110,6 @@ void MainWindow::buildToolbar() {
     auto* tb = addToolBar(tr("Main"));
     tb->setObjectName(QStringLiteral("MainToolbar"));
     tb->setMovable(false);
-    tb->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
-    tb->setIconSize(QSize(16, 16));
 
     auto* logo = new QLabel(tb);
     logo->setPixmap(QIcon(QStringLiteral(":/icons/logo.svg")).pixmap(QSize(26, 26)));
@@ -118,12 +118,6 @@ void MainWindow::buildToolbar() {
     auto* title = new QLabel(QStringLiteral("OPTICMOS"), tb);
     title->setStyleSheet(QStringLiteral("font-weight:700; letter-spacing:3px; color:%1; padding-right:14px;").arg(theme::kText.name()));
     tb->addWidget(title);
-
-    tb->addAction(QIcon(QStringLiteral(":/icons/add.svg")), tr("Add channel"), this, &MainWindow::addChannel);
-    tb->addSeparator();
-    tb->addAction(QIcon(QStringLiteral(":/icons/record.svg")), tr("Record all"), this, &MainWindow::recordAll);
-    tb->addAction(QIcon(QStringLiteral(":/icons/stop.svg")), tr("Stop all"), this, &MainWindow::stopAll);
-    tb->addSeparator();
 
     auto* layoutLabel = new QLabel(tr("  Layout "), tb);
     layoutLabel->setObjectName(QStringLiteral("Hint"));
@@ -146,6 +140,21 @@ void MainWindow::buildToolbar() {
     mono.setPointSizeF(13);
     clock_->setFont(mono);
     tb->addWidget(clock_);
+}
+
+void MainWindow::buildTransport() {
+    // The bottom toolbar area sits below the docks, so the controls stay at the
+    // very bottom whatever the log panel does.
+    auto* tb = new QToolBar(tr("Transport"), this);
+    tb->setObjectName(QStringLiteral("TransportToolbar"));
+    tb->setMovable(false);
+    tb->toggleViewAction()->setVisible(false);  // not offered in the context menu: always shown
+    transport_ = new TransportBar(tb);
+    tb->addWidget(transport_);
+    addToolBar(Qt::BottomToolBarArea, tb);
+    connect(transport_, &TransportBar::addChannelClicked, this, &MainWindow::addChannel);
+    connect(transport_, &TransportBar::recordAllClicked, this, &MainWindow::recordAll);
+    connect(transport_, &TransportBar::stopAllClicked, this, &MainWindow::stopAll);
 }
 
 void MainWindow::buildMenus() {
@@ -414,6 +423,7 @@ void MainWindow::refreshSlow() {
         t->refreshStatus();
         if (t->channel()->isRecording()) ++recording;
     }
+    transport_->setRecording(recording > 0);
     clock_->setText(QTime::currentTime().toString(QStringLiteral("HH:mm:ss")));
     statusChannels_->setText(tr("%n channel(s)", nullptr, static_cast<int>(tiles_.size())) +
                              (recording ? tr(" · %1 recording").arg(recording) : QString()));

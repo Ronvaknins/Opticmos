@@ -7,8 +7,8 @@
 class AudioMeter;
 class PreviewWidget;
 class QLabel;
-class QPushButton;
 class QToolButton;
+class VtrKey;
 
 // One channel's card in the grid: live preview, meters, record timer, file
 // and health information, and the channel's controls.
@@ -57,7 +57,7 @@ private:
     QLabel* summary_;
     QLabel* info_;
     QLabel* warning_;
-    QPushButton* rec_;
+    VtrKey* rec_;
     QToolButton* input_;
     QToolButton* folder_;
     QToolButton* edit_;

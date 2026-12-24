@@ -13,6 +13,7 @@ class QDockWidget;
 class QGridLayout;
 class QLabel;
 class QScrollArea;
+class TransportBar;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -29,6 +30,7 @@ protected:
 
 private:
     void buildToolbar();
+    void buildTransport();
     void buildMenus();
     void buildStatusBar();
 
@@ -73,6 +75,7 @@ private:
     QLabel* statusChannels_ = nullptr;
     QLabel* statusDisk_ = nullptr;
     QDockWidget* logDock_ = nullptr;
+    TransportBar* transport_ = nullptr;
     int placedColumns_ = -1;
     bool relayoutPending_ = false;
 };

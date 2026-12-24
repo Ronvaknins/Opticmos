@@ -3,12 +3,12 @@
 #include "AudioMeter.h"
 #include "PreviewWidget.h"
 #include "Theme.h"
+#include "VtrKey.h"
 
 #include "core/FormatCatalog.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QPushButton>
 #include <QRegularExpression>
 #include <QStyle>
 #include <QToolButton>
@@ -145,9 +145,7 @@ ChannelTile::ChannelTile(Channel* channel, QWidget* parent) : QFrame(parent), ch
     // Controls
     auto* buttons = new QHBoxLayout;
     buttons->setSpacing(4);
-    rec_ = new QPushButton(this);
-    rec_->setObjectName(QStringLiteral("RecButton"));
-    rec_->setCursor(Qt::PointingHandCursor);
+    rec_ = new VtrKey(tr("REC"), VtrKey::Glyph::Record, VtrKey::Label::OnKey, this);
     rec_->setMinimumWidth(96);
     input_ = iconButton("power", tr("Start / stop input"), this);
     folder_ = iconButton("folder", tr("Open recordings folder"), this);
@@ -161,7 +159,7 @@ ChannelTile::ChannelTile(Channel* channel, QWidget* parent) : QFrame(parent), ch
     buttons->addWidget(remove_);
     root->addLayout(buttons);
 
-    connect(rec_, &QPushButton::clicked, this, [this] { emit recordToggled(channel_); });
+    connect(rec_, &VtrKey::clicked, this, [this] { emit recordToggled(channel_); });
     connect(input_, &QToolButton::clicked, this, [this] { emit inputToggled(channel_); });
     connect(folder_, &QToolButton::clicked, this, [this] { emit openFolderRequested(channel_); });
     connect(edit_, &QToolButton::clicked, this, [this] { emit editRequested(channel_); });
@@ -305,8 +303,8 @@ void ChannelTile::refreshStatus() {
 
     // Controls.
     rec_->setText(st.recording ? tr("STOP") : tr("REC"));
-    rec_->setIcon(QIcon(st.recording ? QStringLiteral(":/icons/stop.svg") : QStringLiteral(":/icons/record.svg")));
-    setBoolProperty(rec_, "recording", st.recording);
+    rec_->setGlyph(st.recording ? VtrKey::Glyph::Stop : VtrKey::Glyph::Record);
+    rec_->setToolTip(st.recording ? tr("Stop recording this channel") : tr("Record this channel"));
     rec_->setEnabled(st.recording || (inputOn && !st.finalizing && st.inputState != SourceState::Error));
     input_->setEnabled(!st.recording && !st.finalizing);
     input_->setToolTip(inputOn ? tr("Stop input") : tr("Start input"));

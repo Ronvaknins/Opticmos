@@ -11,6 +11,8 @@ qt_add_executable(opticmos WIN32
     MainWindow.cpp MainWindow.h
     PreviewWidget.cpp PreviewWidget.h
     Theme.cpp Theme.h
+    TransportBar.cpp TransportBar.h
+    VtrKey.cpp VtrKey.h
     resources/opticmos.rc
 )
 
@@ -18,7 +20,6 @@ qt_add_resources(opticmos "opticmos_resources"
     PREFIX "/"
     BASE resources
     FILES
-        resources/icons/add.svg
         resources/icons/folder.svg
         resources/icons/logo.svg
         resources/icons/power.svg

@@ -49,6 +49,7 @@ void apply(QApplication& app) {
     const QString qss = QStringLiteral(R"(
 QMainWindow, QDialog { background: %1; }
 QToolBar { background: %2; border: none; border-bottom: 1px solid %5; spacing: 6px; padding: 6px 8px; }
+#TransportToolbar { border-bottom: none; border-top: 1px solid %5; padding: 0; }
 QToolBar QToolButton { color: %6; background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 5px 10px; }
 QToolBar QToolButton:hover { background: %4; border-color: %5; }
 QToolBar QToolButton:pressed { background: %5; }
@@ -104,9 +105,6 @@ QToolTip { background: %4; color: %6; border: 1px solid %5; padding: 4px; }
 #TileElapsed[recording="true"] { color: %9; }
 #TileWarning { color: #e3a008; }
 #StatePill { border-radius: 9px; padding: 1px 9px; font-size: 8pt; font-weight: 700; color: #111; }
-#RecButton { background: #3a2527; border-color: #6b3035; color: #f2c9cb; font-weight: 600; }
-#RecButton:hover { background: #4a2a2d; }
-#RecButton[recording="true"] { background: %9; border-color: %9; color: white; }
 #IconButton { padding: 5px; min-width: 26px; }
 #EmptyState { color: %7; font-size: 12pt; }
 #Clock { color: %6; font-size: 13pt; padding: 0 10px; }
