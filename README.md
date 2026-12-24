@@ -17,9 +17,8 @@ the GPU. Every channel has a live preview, audio meters, a timer and its own rec
 
 > **Version 0.1, early development.** The engine, the stream inputs and the
 > encoders and containers are covered by automated end-to-end tests (AMD encoding only
-> runs where an AMD GPU is present). DeckLink capture is written against the official
-> SDK and enumerates devices, but **has not yet been tested on a real card**. If you
-> own one, please [report how it goes](https://github.com/Ronvaknins/Opticmos/issues).
+> runs where an AMD GPU is present). If something doesn't work with your setup, please
+> [tell us about it](https://github.com/Ronvaknins/Opticmos/issues).
 
 ## Install
 
@@ -157,7 +156,7 @@ and for how to add another capture-card SDK (AJA, Magewell, Deltacast, …).
 
 ## Roadmap
 
-- Hardware validation of DeckLink capture (quad/8K cards, 4K, HDR), DeckLink
+- Testing on more DeckLink cards and formats (quad/8K cards, 4K, HDR), DeckLink
   input-connection selection (SDI/HDMI) and ancillary data (closed captions).
 - More capture SDKs: AJA NTV2, Magewell, Deltacast, Bluefish444; NDI input.
 - Zero-copy GPU pipeline: upload once, colour-convert and scale on the GPU
