@@ -95,7 +95,6 @@ h1 span + span { animation-delay: .1s; }
 .hero-foot > p:first-child { flex: 1 1 24rem; max-width: 56ch; font-size: 1.15rem; }
 .actions { display: flex; flex-wrap: wrap; gap: .8rem; }
 .go, .ghost { padding: .95rem 1.6rem; border: 0; border-radius: 12px; color: var(--ink); font: 640 1em/1.6 Archivo, sans-serif; text-decoration: none; cursor: pointer; }
-.moving .play { display: none; }
 .go { position: relative; background: var(--ink); color: #15171b; }
 .go::before { content: ""; position: absolute; z-index: -1; inset: -3px; border-radius: 15px; background: linear-gradient(90deg, var(--bars), #f2f4f7); background-size: 200% 100%; opacity: 0; transition: opacity .25s; }
 .go:hover::before, .go:focus-visible::before { opacity: 1; animation: slide 2.4s linear infinite; }

@@ -37,7 +37,7 @@ const Site = (() => {
 })();
 
 (() => {
-  const root = document.documentElement, button = document.getElementById("motion"), play = document.getElementById("play");
+  const root = document.documentElement, button = document.getElementById("motion");
   const label = () => button.setAttribute("aria-label", root.classList.contains("still") ? "Play animations" : "Pause animations");
   function flip() {
     const off = !root.classList.contains("still");
@@ -47,7 +47,6 @@ const Site = (() => {
     label();
   }
   button.addEventListener("click", flip);
-  play.addEventListener("click", () => { flip(); button.focus({ preventScroll: true }); });
   label();
 })();
 
