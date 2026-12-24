@@ -47,5 +47,11 @@ if(WIN32)
 endif()
 
 install(TARGETS opticmos RUNTIME DESTINATION bin)
-qt_generate_deploy_app_script(TARGET opticmos OUTPUT_SCRIPT _deploy_script NO_TRANSLATIONS)
+# The installed folder is what gets published, so it must not contain Microsoft's
+# runtime DLLs: the GPL only treats them as system libraries while they are *not*
+# shipped with the program. Users install the Visual C++ runtime themselves.
+qt_generate_deploy_app_script(TARGET opticmos OUTPUT_SCRIPT _deploy_script
+    NO_TRANSLATIONS
+    NO_COMPILER_RUNTIME
+    DEPLOY_TOOL_OPTIONS --no-system-d3d-compiler --no-system-dxc-compiler --no-opengl-sw)
 install(SCRIPT "${_deploy_script}")

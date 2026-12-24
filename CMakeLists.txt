@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.25...3.31)
 project(Opticmos
     VERSION 0.1.0
     DESCRIPTION "Open-source multi-channel ingest recorder"
-    HOMEPAGE_URL "https://github.com/opticmos-ingest/opticmos"
+    HOMEPAGE_URL "https://github.com/Ronvaknins/Opticmos"
     LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -53,6 +53,17 @@ endif()
 install(FILES LICENSE README.md THIRD_PARTY_NOTICES.md DESTINATION .)
 if(FFMPEG_ROOT AND EXISTS "${FFMPEG_ROOT}/LICENSE")
     install(FILES "${FFMPEG_ROOT}/LICENSE" DESTINATION licenses RENAME FFmpeg-LICENSE.txt)
+endif()
+if(FFMPEG_ROOT AND EXISTS "${FFMPEG_ROOT}/README.txt")
+    # Names the exact source commit and every library compiled into the DLLs.
+    install(FILES "${FFMPEG_ROOT}/README.txt" DESTINATION licenses RENAME FFmpeg-BUILD-INFO.txt)
+endif()
+install(FILES licenses/LGPL-3.0.txt DESTINATION licenses RENAME Qt-LGPL-3.0.txt)
+if(OPTICMOS_BUILD_APP AND Qt6_DIR)
+    # Qt's own list of the third-party code inside its DLLs, with licenses.
+    file(GLOB _qt_sbom "${Qt6_DIR}/../../../sbom/qt*.spdx")
+    list(FILTER _qt_sbom EXCLUDE REGEX "\\.source\\.spdx$")
+    install(FILES ${_qt_sbom} DESTINATION licenses)
 endif()
 
 set(CPACK_GENERATOR ZIP)
