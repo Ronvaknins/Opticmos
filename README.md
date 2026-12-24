@@ -1,17 +1,37 @@
 # Opticmos
 
+[![Windows build](https://github.com/Ronvaknins/Opticmos/actions/workflows/windows.yml/badge.svg)](https://github.com/Ronvaknins/Opticmos/actions/workflows/windows.yml)
+[![License: GPL v3 or later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
+
 **Open-source multi-channel ingest recorder for Windows.** Opticmos captures many
-video inputs at once — Blackmagic DeckLink cards first, plus SRT, RTSP, RTMP, UDP
-and HLS streams — and records each of them to broadcast and editing formats,
-encoding on the GPU.
+video inputs at once (Blackmagic DeckLink cards, and SRT, RTSP, RTMP, UDP and HLS
+streams) and records each of them to broadcast and editing formats, encoding on
+the GPU. Every channel has a live preview, audio meters, a timer and its own record key.
 
-Every channel ("encoder") gets a tile with a live GPU-rendered preview, audio
-meters, a record timer and its own controls, on a dark gray broadcast-style UI.
+[**Download**](https://github.com/Ronvaknins/Opticmos/releases/latest) ·
+[Website](https://ronvaknins.github.io/Opticmos/) ·
+[Architecture](docs/ARCHITECTURE.md) ·
+[Report a problem](https://github.com/Ronvaknins/Opticmos/issues)
 
-> Status: **0.1 – early development.** The engine, the stream inputs and all
-> encoders/containers are covered by automated end-to-end tests. DeckLink capture
-> compiles against the official SDK and enumerates devices, but has not yet been
-> tested against real hardware — reports from DeckLink owners are very welcome.
+![Opticmos with six channels, two of them recording](docs/screenshot.png)
+
+> **Version 0.1, early development.** The engine, the stream inputs and the
+> encoders and containers are covered by automated end-to-end tests (AMD encoding only
+> runs where an AMD GPU is present). DeckLink capture is written against the official
+> SDK and enumerates devices, but **has not yet been tested on a real card**. If you
+> own one, please [report how it goes](https://github.com/Ronvaknins/Opticmos/issues).
+
+## Install
+
+1. Install the [Microsoft Visual C++ runtime (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe)
+   if your PC doesn't have it yet.
+2. Download `Opticmos-<version>-windows-x64.zip` from the
+   [latest release](https://github.com/Ronvaknins/Opticmos/releases/latest) and unzip it.
+3. Run `bin\Opticmos.exe`. The program is not code-signed, so Windows SmartScreen may
+   ask you to confirm the first time.
+
+You need 64-bit Windows 10 or 11. DeckLink cards also need
+[Blackmagic Desktop Video](https://www.blackmagicdesign.com/support/family/capture-and-playback).
 
 ## Features
 
@@ -51,10 +71,11 @@ codec/container combinations can be selected.
   atomic configuration saves.
 - `--record` starts every channel automatically on launch (for unattended restarts).
 
-## Building (Windows)
+## Building from source
 
 Requirements: Windows 10/11 x64, Visual Studio 2022 with the *Desktop development
-with C++* workload (includes CMake, Ninja and the Windows SDK), PowerShell.
+with C++* workload (includes CMake, Ninja and the Windows SDK), PowerShell. On
+Windows 10, also [7-Zip](https://www.7-zip.org) to unpack the SDKs.
 
 ```powershell
 # 1. Fetch the pinned SDKs into ./deps (FFmpeg 8.1.2 GPL shared build, Qt 6.11.3)
@@ -73,6 +94,9 @@ directly (`cmake --preset windows`, `cmake --build --preset release`,
 The DeckLink SDK interface files are vendored in `third_party/decklink-sdk` — no
 separate SDK download is needed to build. To *capture*, install
 [Blackmagic Desktop Video](https://www.blackmagicdesign.com/support/family/capture-and-playback).
+
+To make the same ZIP as the releases, run
+`cpack --config build\windows\CPackConfig.cmake -C Release` after building.
 
 CMake options: `OPTICMOS_WITH_DECKLINK` (ON), `OPTICMOS_BUILD_APP` (ON),
 `OPTICMOS_BUILD_TESTS` (ON).
@@ -123,6 +147,7 @@ src/app/             Qt 6 desktop application
 src/cli/             opticmos-cli
 tests/               unit tests + end-to-end recording tests (CTest)
 third_party/         vendored DeckLink SDK interface definitions
+licenses/            license texts shipped with the binaries
 scripts/             dependency bootstrap and build scripts
 docs/                architecture notes
 ```
@@ -143,8 +168,21 @@ and for how to add another capture-card SDK (AJA, Magewell, Deltacast, …).
   remote control API.
 - Linux build.
 
+## Contributing
+
+Bug reports, test results from capture hardware and pull requests are welcome. For a
+recording problem, attach the log from `%LOCALAPPDATA%\Opticmos\Opticmos\logs` and check
+it first for stream addresses you don't want to share. Contributions are accepted under
+the project's license, GPL-3.0-or-later.
+
 ## License
 
-Opticmos is licensed under the **GNU General Public License v3.0 or later** — see
-[LICENSE](LICENSE). It uses FFmpeg (GPL build), Qt (LGPL) and the Blackmagic DeckLink
-API; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Copyright (C) 2026 Ron Vaknin and the Opticmos contributors.
+
+Opticmos is free software under the **GNU General Public License, version 3 or later**;
+see [LICENSE](LICENSE). It uses FFmpeg (GPL build), Qt (LGPL) and the Blackmagic DeckLink
+API; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for their licenses and source code.
+
+Opticmos is an independent project. It is not affiliated with, sponsored by or endorsed by
+NVIDIA, Blackmagic Design or any other company named here. Product names are
+trademarks of their owners.
