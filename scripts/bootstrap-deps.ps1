@@ -75,12 +75,21 @@ function Expand-Component([hashtable]$c, [string]$archive) {
     $dest = Join-Path $DepsDir $c.Dest
     New-Item -ItemType Directory -Force $dest | Out-Null
     Write-Host "  extracting to $dest"
-    # Windows 11 ships bsdtar (libarchive) which reads both .zip and .7z.
     $staging = Join-Path $DepsDir ".staging-$($c.Name)"
     if (Test-Path $staging) { Remove-Item -Recurse -Force $staging }
     New-Item -ItemType Directory -Force $staging | Out-Null
-    & tar.exe -xf $archive -C $staging
-    if ($LASTEXITCODE -ne 0) { throw "$($c.Name): extraction failed (tar exit $LASTEXITCODE)" }
+    # Windows 11's own tar reads .7z; the one in Windows 10 and Server 2022 does not,
+    # so use 7-Zip when it is installed.
+    $sevenZip = @((Get-Command 7z.exe -ErrorAction SilentlyContinue).Source, "$env:ProgramFiles\7-Zip\7z.exe") |
+        Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if ($sevenZip) {
+        & $sevenZip x $archive "-o$staging" -y -bso0 -bsp0
+    } else {
+        & "$env:SystemRoot\System32\tar.exe" -xf $archive -C $staging
+    }
+    if ($LASTEXITCODE -ne 0) {
+        throw "$($c.Name): extraction failed (exit $LASTEXITCODE). On Windows 10, install 7-Zip (https://www.7-zip.org) and re-run."
+    }
     $src = if ($c.Strip) { Join-Path $staging $c.Strip } else { $staging }
     Get-ChildItem -Force $src | ForEach-Object {
         $target = Join-Path $dest $_.Name
@@ -88,6 +97,7 @@ function Expand-Component([hashtable]$c, [string]$archive) {
             # Merge directories (qtsvg lands inside the qtbase tree).
             & robocopy.exe $_.FullName $target /E /NFL /NDL /NJH /NJS /NP | Out-Null
             if ($LASTEXITCODE -ge 8) { throw "$($c.Name): robocopy failed ($LASTEXITCODE)" }
+            $global:LASTEXITCODE = 0   # 1-7 mean success; CI would read them as a failure
         } else {
             Move-Item -Force $_.FullName $target
         }
