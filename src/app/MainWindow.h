@@ -10,9 +10,7 @@ class ChannelTile;
 class QAction;
 class QComboBox;
 class QDockWidget;
-class QGridLayout;
 class QLabel;
-class QScrollArea;
 class TransportBar;
 
 class MainWindow : public QMainWindow {
@@ -34,18 +32,9 @@ private:
     void buildMenus();
     void buildStatusBar();
 
-    // How the channel grid is sized: every tile gets the same width and
-    // preview-area height; the video is fitted 16:9 inside that area.
-    struct GridFit {
-        int columns = 1;
-        int previewHeight = 0;
-        int tileWidth = 0;
-    };
-
     ChannelTile* createTile(opticmos::Channel* channel);
-    GridFit computeFit() const;
+    // Divides the visible area evenly among all tiles; the grid never scrolls.
     void relayout();
-    void scheduleRelayout();
 
     void addChannel();
     void editChannel(opticmos::Channel* channel);
@@ -65,9 +54,7 @@ private:
 
     opticmos::Engine& engine_;
     std::vector<ChannelTile*> tiles_;
-    QScrollArea* scroll_ = nullptr;
     QWidget* gridHost_ = nullptr;
-    QGridLayout* grid_ = nullptr;
     QLabel* emptyState_ = nullptr;
     QComboBox* columns_ = nullptr;
     QLabel* clock_ = nullptr;
@@ -76,6 +63,5 @@ private:
     QLabel* statusDisk_ = nullptr;
     QDockWidget* logDock_ = nullptr;
     TransportBar* transport_ = nullptr;
-    int placedColumns_ = -1;
-    bool relayoutPending_ = false;
+    int meterWidth_ = 0;  // widest meter at the last relayout
 };

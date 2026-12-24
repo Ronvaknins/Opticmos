@@ -21,13 +21,10 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QDockWidget>
-#include <QGridLayout>
 #include <QLabel>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QProgressDialog>
-#include <QScrollArea>
-#include <QScrollBar>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStatusBar>
@@ -35,9 +32,7 @@
 #include <QTimer>
 #include <QToolBar>
 #include <QUrl>
-#include <QVBoxLayout>
 
-#include <cmath>
 #include <set>
 
 using namespace opticmos;
@@ -46,26 +41,15 @@ MainWindow::MainWindow(Engine& engine, QWidget* parent) : QMainWindow(parent), e
     setWindowTitle(QStringLiteral("Opticmos"));
     setMinimumSize(900, 600);
 
-    scroll_ = new QScrollArea(this);
-    scroll_->setWidgetResizable(true);
-    scroll_->setFrameShape(QFrame::NoFrame);
-    gridHost_ = new QWidget(scroll_);
-    auto* hostLayout = new QVBoxLayout(gridHost_);
-    hostLayout->setContentsMargins(12, 12, 12, 12);
-    grid_ = new QGridLayout;
-    grid_->setSpacing(12);
-    hostLayout->addLayout(grid_);
-    hostLayout->setAlignment(grid_, Qt::AlignHCenter);
+    // Tiles are placed by relayout(), not by a QLayout: a layout would impose
+    // the tiles' size on the window, and here the window dictates theirs.
+    gridHost_ = new QWidget(this);
+    gridHost_->setMinimumHeight(120);
+    gridHost_->installEventFilter(this);
     emptyState_ = new QLabel(tr("No channels yet.\nPress \"Add channel\" below to set up your first encoder."), gridHost_);
     emptyState_->setObjectName(QStringLiteral("EmptyState"));
     emptyState_->setAlignment(Qt::AlignCenter);
-    emptyState_->setMinimumHeight(300);
-    hostLayout->addWidget(emptyState_);
-    hostLayout->addStretch(1);  // tiles stay at the top
-    scroll_->setWidget(gridHost_);
-    // Re-flow when the visible area changes (window resize, dock resize, scrollbar).
-    scroll_->viewport()->installEventFilter(this);
-    setCentralWidget(scroll_);
+    setCentralWidget(gridHost_);
 
     logDock_ = new QDockWidget(tr("Log"), this);
     logDock_->setObjectName(QStringLiteral("LogDock"));
@@ -196,81 +180,62 @@ ChannelTile* MainWindow::createTile(Channel* channel) {
     return tile;
 }
 
-namespace {
-constexpr int kMinPreviewHeight = 150;  // below this, scroll instead of shrinking further
-constexpr int kScrollTileWidth = 480;   // tile width target when scrolling
-} // namespace
-
-MainWindow::GridFit MainWindow::computeFit() const {
-    GridFit fit;
+void MainWindow::relayout() {
+    constexpr int kMargin = 12;
+    constexpr int kGap = 12;
+    emptyState_->setVisible(tiles_.empty());
+    emptyState_->setGeometry(gridHost_->rect());
+    const QRect area = gridHost_->rect().adjusted(kMargin, kMargin, -kMargin, -kMargin);
     const int n = static_cast<int>(tiles_.size());
-    if (n == 0) return fit;
+    if (n == 0 || area.isEmpty()) return;
 
-    const QMargins m = gridHost_->layout()->contentsMargins();
-    const int spacing = grid_->spacing();
-    const QScrollBar* vbar = scroll_->verticalScrollBar();
-    // Width as if no scrollbar were shown: in fit mode there is none.
-    const int fullW = scroll_->viewport()->width() + (vbar->isVisible() ? vbar->width() : 0) - m.left() - m.right();
-    const int availH = scroll_->viewport()->height() - m.top() - m.bottom();
+    // All tiles share one arrangement, sized for the widest meter.
+    meterWidth_ = 0;
+    for (ChannelTile* t : tiles_) meterWidth_ = std::max(meterWidth_, t->meterWidth());
+    auto rowsFor = [&](int cols) { return (n + cols - 1) / cols; };
+    auto cellFor = [&](int cols) {
+        return QSize((area.width() - kGap * (cols - 1)) / cols, (area.height() - kGap * (rowsFor(cols) - 1)) / rowsFor(cols));
+    };
 
-    int chrome = 0;
-    for (ChannelTile* t : tiles_) chrome = std::max(chrome, t->chromeHeight());
-    const int side = ChannelTile::kSideChrome;
+    // A chosen column count is honoured, or raised to the nearest one whose
+    // cells are big enough to use. Auto (and windows too small for any usable
+    // choice) takes the count that shows the largest video.
     const int fixed = columns_->currentData().toInt();
     const int first = fixed > 0 ? std::min(fixed, n) : 1;
-    const int last = fixed > 0 ? first : n;
-
-    // 1) Fit every tile in the visible area, picking the column count that
-    //    gives the largest 16:9 video. Tiles then fill their cells edge to
-    //    edge; the preview keeps the video 16:9 inside the extra space.
-    int bestVideo = 0;
-    for (int cols = first; cols <= last; ++cols) {
-        const int rows = (n + cols - 1) / cols;
-        const int cellW = (fullW - spacing * (cols - 1)) / cols;
-        if (cellW < ChannelTile::kMinWidth) break;  // more columns only get narrower
-        const int cellH = (availH - spacing * (rows - 1)) / rows - 2;  // -2: rounding safety
-        const int video = std::min((cellW - side) * 9 / 16, cellH - chrome);
-        if (video > bestVideo) {
-            bestVideo = video;
-            fit = {cols, cellH - chrome, cellW};
+    auto usable = [&](int c) {
+        const QSize cell = cellFor(c);
+        return cell.width() >= ChannelTile::kMinUsable.width() && cell.height() >= ChannelTile::kMinUsable.height();
+    };
+    int cols = first;
+    if (fixed > 0)
+        while (cols < n && !usable(cols)) ++cols;
+    if (fixed == 0 || !usable(cols)) {
+        double best = -1.0;
+        for (int c = first; c <= n; ++c) {
+            const double score = tiles_.front()->bestArrangement(cellFor(c), meterWidth_).score;
+            if (score > best) {
+                best = score;
+                cols = c;
+            }
         }
     }
-    if (bestVideo >= kMinPreviewHeight) return fit;
 
-    // 2) Too many channels for one screen: size tiles by width and scroll.
-    const int scrollW = fullW - vbar->sizeHint().width();
-    int cols = fixed > 0 ? fixed : std::max(1, (scrollW + spacing) / (kScrollTileWidth + spacing));
-    cols = std::clamp(cols, 1, n);
-    const int cellW = std::max(ChannelTile::kMinWidth, (scrollW - spacing * (cols - 1)) / cols);
-    return {cols, std::max(kMinPreviewHeight, (cellW - side) * 9 / 16), cellW};
-}
-
-void MainWindow::relayout() {
-    relayoutPending_ = false;
-    emptyState_->setVisible(tiles_.empty());
-    if (tiles_.empty()) return;
-
-    const GridFit fit = computeFit();
-    for (ChannelTile* t : tiles_) t->setTileSize(fit.tileWidth, fit.previewHeight);
-    if (fit.columns == placedColumns_ && grid_->count() == static_cast<int>(tiles_.size())) return;
-
-    placedColumns_ = fit.columns;
-    for (ChannelTile* t : tiles_) grid_->removeWidget(t);
-    for (size_t i = 0; i < tiles_.size(); ++i) {
-        grid_->addWidget(tiles_[i], static_cast<int>(i) / fit.columns, static_cast<int>(i) % fit.columns, Qt::AlignTop);
+    const int rows = rowsFor(cols);
+    const ChannelTile::Arrangement arrangement = tiles_.front()->bestArrangement(cellFor(cols), meterWidth_);
+    // Cell edges computed from the total, so rounding never leaves a gap at the border.
+    auto edge = [](int start, int length, int count, int i) { return start + i * (length + kGap) / count; };
+    for (int i = 0; i < n; ++i) {
+        const int c = i % cols, r = i / cols;
+        const int x = edge(area.left(), area.width(), cols, c), y = edge(area.top(), area.height(), rows, r);
+        const QSize size(edge(area.left(), area.width(), cols, c + 1) - kGap - x,
+                         edge(area.top(), area.height(), rows, r + 1) - kGap - y);
+        tiles_[i]->arrange(QRect(QPoint(x, y), size), arrangement);
         tiles_[i]->show();
     }
 }
 
-void MainWindow::scheduleRelayout() {
-    // Resizes arrive in bursts (window drag, scrollbar toggling); lay out once.
-    if (relayoutPending_) return;
-    relayoutPending_ = true;
-    QTimer::singleShot(0, this, &MainWindow::relayout);
-}
-
 bool MainWindow::eventFilter(QObject* watched, QEvent* e) {
-    if (watched == scroll_->viewport() && e->type() == QEvent::Resize) scheduleRelayout();
+    if (watched == gridHost_ && e->type() == QEvent::Resize) relayout();
     return QMainWindow::eventFilter(watched, e);
 }
 
@@ -332,7 +297,6 @@ void MainWindow::removeChannel(Channel* channel) {
         return;
     auto it = std::find_if(tiles_.begin(), tiles_.end(), [&](ChannelTile* t) { return t->channel() == channel; });
     if (it != tiles_.end()) {
-        grid_->removeWidget(*it);
         delete *it;
         tiles_.erase(it);
     }
@@ -419,10 +383,13 @@ void MainWindow::refreshFast() {
 
 void MainWindow::refreshSlow() {
     int recording = 0;
+    int meterWidth = 0;
     for (ChannelTile* t : tiles_) {
         t->refreshStatus();
+        meterWidth = std::max(meterWidth, t->meterWidth());
         if (t->channel()->isRecording()) ++recording;
     }
+    if (meterWidth != meterWidth_) relayout();  // an input changed its audio channel count
     transport_->setRecording(recording > 0);
     clock_->setText(QTime::currentTime().toString(QStringLiteral("HH:mm:ss")));
     statusChannels_->setText(tr("%n channel(s)", nullptr, static_cast<int>(tiles_.size())) +

@@ -44,8 +44,8 @@ const float kBt601[9] = {1.16438f, 0.0f, 1.59603f, 1.16438f, -0.39176f, -0.81297
 } // namespace
 
 PreviewWidget::PreviewWidget(QWidget* parent) : QOpenGLWidget(parent) {
-    setMinimumSize(240, 135);
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    setMinimumSize(16, 9);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 }
 
 PreviewWidget::~PreviewWidget() {
@@ -201,34 +201,36 @@ void PreviewWidget::paintGL() {
 void PreviewWidget::paintOverlay(QPainter& p) {
     p.setRenderHint(QPainter::Antialiasing);
     const QRect r = imageRect();
+    const bool small = r.width() < 260;  // thumbnail: the corner labels would collide
 
     if (!overlay_.message.isEmpty()) {
         p.fillRect(r, QColor(0, 0, 0, image_ ? 150 : 0));
         QFont f = font();
-        f.setPixelSize(std::max(14, r.height() / 9));
+        f.setPixelSize(std::min(std::max(14, r.height() / 9), std::max(7, r.width() / 12)));
         f.setBold(true);
         f.setLetterSpacing(QFont::PercentageSpacing, 108);
         p.setFont(f);
         p.setPen(overlay_.messageColor.isValid() ? overlay_.messageColor : theme::kMuted);
+        const QString detail = small ? QString() : overlay_.detail;
         QRect textRect = r;
-        if (!overlay_.detail.isEmpty()) textRect.setBottom(r.center().y() + f.pixelSize() / 2);
-        p.drawText(textRect, overlay_.detail.isEmpty() ? Qt::AlignCenter : (Qt::AlignHCenter | Qt::AlignBottom), overlay_.message);
-        if (!overlay_.detail.isEmpty()) {
+        if (!detail.isEmpty()) textRect.setBottom(r.center().y() + f.pixelSize() / 2);
+        p.drawText(textRect, detail.isEmpty() ? Qt::AlignCenter : (Qt::AlignHCenter | Qt::AlignBottom), overlay_.message);
+        if (!detail.isEmpty()) {
             QFont d = font();
             d.setPixelSize(std::max(10, r.height() / 22));
             p.setFont(d);
             p.setPen(theme::kMuted);
             QRect detailRect(r.left() + 12, r.center().y() + f.pixelSize() / 2 + 6, r.width() - 24, r.height() / 3);
-            p.drawText(detailRect, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, overlay_.detail);
+            p.drawText(detailRect, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, detail);
         }
     }
 
-    const int pad = std::max(6, r.height() / 36);
-    QFont small = font();
-    small.setPixelSize(std::clamp(r.height() / 26, 10, 16));
-    small.setBold(true);
-    p.setFont(small);
-    const QFontMetrics fm(small);
+    const int pad = small ? 3 : std::max(6, r.height() / 36);
+    QFont labelFont = font();
+    labelFont.setPixelSize(std::clamp(r.height() / 26, 10, 16));
+    labelFont.setBold(true);
+    p.setFont(labelFont);
+    const QFontMetrics fm(labelFont);
 
     if (overlay_.recording) {
         const QString text = QStringLiteral("REC");
@@ -245,6 +247,8 @@ void PreviewWidget::paintOverlay(QPainter& p) {
         p.drawText(badge.adjusted(dot + 10, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft, text);
     }
 
+    if (small) return;
+
     auto label = [&](const QString& text, Qt::Alignment align) {
         if (text.isEmpty()) return;
         const QFontMetrics lfm = p.fontMetrics();
@@ -258,9 +262,9 @@ void PreviewWidget::paintOverlay(QPainter& p) {
         p.drawText(box, Qt::AlignCenter, text);
     };
     QFont mono(theme::monoFontFamily());
-    mono.setPixelSize(small.pixelSize());
+    mono.setPixelSize(labelFont.pixelSize());
     p.setFont(mono);
     label(overlay_.timecode, Qt::AlignLeft);
-    p.setFont(small);
+    p.setFont(labelFont);
     label(overlay_.format, Qt::AlignRight);
 }

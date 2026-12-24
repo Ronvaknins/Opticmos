@@ -16,7 +16,7 @@ public:
     void setLevels(const std::array<float, 16>& peakDb, int channels);
 
     QSize sizeHint() const override;
-    QSize minimumSizeHint() const override { return sizeHint(); }
+    QSize minimumSizeHint() const override { return {sizeHint().width(), 0}; }
 
 protected:
     void paintEvent(QPaintEvent*) override;

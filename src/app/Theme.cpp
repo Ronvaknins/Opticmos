@@ -82,7 +82,6 @@ QTabBar::tab:hover { color: %6; }
 QGroupBox { border: 1px solid %5; border-radius: 4px; margin-top: 14px; padding-top: 8px; color: %7; }
 QGroupBox::title { subcontrol-origin: margin; left: 10px; padding: 0 4px; }
 
-QScrollArea { background: %1; border: none; }
 QScrollBar:vertical { background: %1; width: 12px; margin: 0; }
 QScrollBar::handle:vertical { background: %4; min-height: 30px; border-radius: 5px; margin: 2px; }
 QScrollBar:horizontal { background: %1; height: 12px; margin: 0; }
@@ -102,9 +101,10 @@ QToolTip { background: %4; color: %6; border: 1px solid %5; padding: 4px; }
 #TileSource { color: %7; }
 #TileInfo { color: %7; }
 #TileElapsed { color: %6; font-size: 15pt; }
-#TileElapsed[recording="true"] { color: %9; }
+#TileElapsedSmall { color: %6; font-size: 13pt; }
+#TileElapsed[recording="true"], #TileElapsedSmall[recording="true"] { color: %9; }
 #TileWarning { color: #e3a008; }
-#StatePill { border-radius: 9px; padding: 1px 9px; font-size: 8pt; font-weight: 700; color: #111; }
+#StatePill { border-radius: 8px; padding: 1px 9px; font-size: 8pt; font-weight: 700; color: #111; }
 #IconButton { padding: 5px; min-width: 26px; }
 #EmptyState { color: %7; font-size: 12pt; }
 #Clock { color: %6; font-size: 13pt; padding: 0 10px; }
