@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25...3.31)
 
 project(Opticmos
-    VERSION 0.1.0
+    VERSION 0.1.1
     DESCRIPTION "Open-source multi-channel ingest recorder"
     HOMEPAGE_URL "https://github.com/Ronvaknins/Opticmos"
     LANGUAGES C CXX)
