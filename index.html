@@ -32,7 +32,7 @@
   <a class="brand" href="#top"><img src="assets/logo.svg" alt="" width="28" height="28">Opticmos</a>
   <nav class="links" id="links" aria-label="Main">
     <span class="links-mark" aria-hidden="true"></span>
-    <a href="#demo">Demo</a>
+    <a href="#app">The app</a>
     <a href="#formats">Formats</a>
     <a href="#faults">Reliability</a>
     <a href="#start">Get started</a>
@@ -56,31 +56,15 @@
     </div>
     <div class="hero-foot">
       <p>Opticmos is a free ingest recorder for Windows. It takes in capture cards and network streams, shows each one live, and records them all in the format your edit needs.</p>
-      <p class="actions"><a class="go" href="https://github.com/Ronvaknins/Opticmos/releases/latest">Download for Windows</a><a class="ghost" href="#demo">Try the demo</a><button class="ghost play" id="play" type="button">Play animations</button></p>
+      <p class="actions"><a class="go" href="https://github.com/Ronvaknins/Opticmos/releases/latest">Download for Windows</a><a class="ghost" href="#app">See the app</a><button class="ghost play" id="play" type="button">Play animations</button></p>
     </div>
   </section>
 
-  <section class="demo" id="demo">
-    <h2>One key rolls every channel</h2>
-    <p class="lead">Add channels and the wall refits itself. Record one, or all of them together.</p>
+  <section class="app" id="app">
+    <h2>Every channel on one screen</h2>
+    <p class="lead">Each one has its own preview, audio meters, timer and record key. Resize the window and the multiview follows, with nothing to scroll.</p>
     <div class="stage">
-      <div class="console" id="console">
-        <div class="wall" id="wall"></div>
-        <div class="transport">
-          <button class="key white" id="add" type="button"><span class="key-label">Add channel</span><span class="cap"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.7h12v2.6H2zM6.7 2h2.6v12H6.7z"/></svg></span></button>
-          <button class="key red" id="recall" type="button"><span class="lamp" aria-hidden="true"></span><span class="key-label">Record all</span><span class="cap"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/></svg></span></button>
-          <button class="key blue" id="stopall" type="button"><span class="key-label">Stop all</span><span class="cap"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10v10H3z"/></svg></span></button>
-        </div>
-      </div>
-    </div>
-    <p class="note"><span id="state" role="status">4 channels, none recording</span>. This is a simulation with test signals. The real app is below.</p>
-  </section>
-
-  <section class="app">
-    <img src="assets/screenshot.png" width="1700" height="891" loading="lazy" alt="The Opticmos window with six channels, three in each row. Two channels are recording, shown by a red border and a running timer.">
-    <div class="app-text">
-      <h2>The app itself</h2>
-      <p class="lead">Every channel has its own preview, audio meters, timer and record key. Resize the window and the multiview follows, with nothing to scroll.</p>
+      <img src="assets/screenshot.png" width="1700" height="891" loading="lazy" alt="The Opticmos window with six channels, three in each row. Two channels are recording, shown by a red border and a running timer. Keys to add a channel, record all and stop all are at the bottom.">
     </div>
   </section>
 
@@ -154,7 +138,6 @@
 
 <script src="assets/core.js"></script>
 <script src="assets/signal.js"></script>
-<script src="assets/demo.js"></script>
 <script src="assets/bay.js"></script>
 <script src="assets/faults.js"></script>
 </body>
