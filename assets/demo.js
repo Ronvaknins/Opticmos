@@ -8,7 +8,8 @@
   const stopAll = document.getElementById("stopall");
   const lamp = recAll.querySelector(".lamp");
   const state = document.getElementById("state");
-  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const { still, loop } = Site;
+  const stage = document.getElementById("console").parentElement;
   const channels = [];
 
   const BARS = ["#bfbfbf", "#bfbf00", "#00bfbf", "#00bf00", "#bf00bf", "#bf0000", "#0000bf"];
@@ -75,6 +76,27 @@
     digits(g, timecode(n), 24, h + 34, 34);
   }
 
+  // Runs a change to the wall, then lets every tile glide from its old place to its new one.
+  function glide(change) {
+    const spot = (el) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight];
+    const before = new Map(channels.map((c) => [c.el, spot(c.el)]));
+    change();
+    if (still.matches) return;
+    for (const { el } of channels) {
+      const a = before.get(el), b = spot(el);
+      if (!a) {  // a new screen switches on like a tube
+        el.animate([
+          { transform: "scale(.7, .004)", filter: "brightness(6)", opacity: 0.9 },
+          { transform: "scale(1, .012)", filter: "brightness(5)", opacity: 1, offset: 0.35 },
+          { transform: "none", filter: "brightness(1)", opacity: 1 }], { duration: 480, easing: "cubic-bezier(.2,.8,.2,1)" });
+      } else if (a.some((v, i) => v !== b[i])) {
+        el.animate([
+          { transformOrigin: "0 0", transform: `translate(${a[0] - b[0]}px, ${a[1] - b[1]}px) scale(${a[2] / b[2]}, ${a[3] / b[3]})` },
+          { transformOrigin: "0 0", transform: "none" }], { duration: 420, easing: "cubic-bezier(.2,.8,.2,1)" });
+      }
+    }
+  }
+
   // Pick the column count that gives the largest 16:9 pictures.
   function fit() {
     const w = wall.clientWidth, h = wall.clientHeight, n = channels.length;
@@ -102,6 +124,7 @@
   function summary() {
     const n = channels.length, r = channels.filter((c) => c.since !== null).length;
     lamp.classList.toggle("on", r > 0);
+    stage.classList.toggle("rolling", r > 0);
     recAll.disabled = r === n;
     stopAll.disabled = r === 0;
     add.disabled = n === MAX;
@@ -112,40 +135,42 @@
     const i = channels.length, name = `Camera ${i + 1}`;
     const el = document.createElement("div");
     el.className = "tile";
-    el.innerHTML = `<canvas width="${W}" height="${H}" role="img" aria-label="Test signal"></canvas>
+    el.innerHTML = `<div class="tile-pic"><canvas width="${W}" height="${H}" role="img" aria-label="Test signal"></canvas><span class="meter" aria-hidden="true"><i></i><i></i></span></div>
       <div class="tile-row"><span class="tile-time">00:00:00</span><span class="tile-name">${name}</span><button class="mini" type="button" aria-label="Record ${name}"><span>Rec</span></button></div>`;
     const ch = { el, name, pattern: i % PATTERNS.length, offset: i * 1733, since: null,
       ctx: el.querySelector("canvas").getContext("2d"), time: el.querySelector(".tile-time"),
-      key: el.querySelector(".mini"), cap: el.querySelector(".mini span") };
+      key: el.querySelector(".mini"), cap: el.querySelector(".mini span"), meter: [...el.querySelectorAll(".meter i")] };
     ch.key.addEventListener("click", () => setRecording(ch, ch.since === null));
-    channels.push(ch);
-    wall.append(el);
     draw(ch, frameNow());
-    fit();
+    glide(() => { channels.push(ch); wall.append(el); fit(); });
     summary();
   }
 
-  const frameNow = () => Math.floor((performance.now() / 1000) * (still.matches ? 1 : FPS)) * (still.matches ? FPS : 1);
-  let visible = true, last = -1;
-  function tick() {
-    if (visible) {
-      const f = frameNow();
-      if (f !== last) {
-        last = f;
-        for (const ch of channels) {
-          draw(ch, f);
-          if (ch.since !== null) ch.time.textContent = clock((performance.now() - ch.since) / 1000);
-        }
-      }
-    }
-    requestAnimationFrame(tick);
+  // Levels that move like programme sound; purely for show.
+  function levels(ch, now) {
+    const s = now / 1000 + ch.offset;
+    ch.meter.forEach((bar, i) => {
+      const v = 0.5 + 0.16 * Math.sin(s * 2.1 + i) + 0.13 * Math.sin(s * 5.7 + i * 2.2) + 0.12 * Math.sin(s * 13.3 + i * 0.7);
+      bar.style.clipPath = `inset(${Math.round((1 - Math.min(0.95, Math.max(0.08, v))) * 100)}% 0 0 0)`;
+    });
   }
+
+  const frameNow = () => Math.floor((performance.now() / 1000) * (still.matches ? 1 : FPS)) * (still.matches ? FPS : 1);
+  let last = -1;
+  loop(wall, (now) => {
+    const f = frameNow();
+    if (f === last) return;
+    last = f;
+    for (const ch of channels) {
+      draw(ch, f);
+      if (!still.matches) levels(ch, now);
+      if (ch.since !== null) ch.time.textContent = clock((now - ch.since) / 1000);
+    }
+  });
 
   add.addEventListener("click", addChannel);
   recAll.addEventListener("click", () => channels.forEach((c) => setRecording(c, true)));
   stopAll.addEventListener("click", () => channels.forEach((c) => setRecording(c, false)));
   new ResizeObserver(fit).observe(wall);
-  new IntersectionObserver(([e]) => { visible = e.isIntersecting; }).observe(wall);
   for (let i = 0; i < 4; i++) addChannel();
-  requestAnimationFrame(tick);
 })();

@@ -11,92 +11,151 @@
 <meta property="og:url" content="https://ronvaknins.github.io/Opticmos/">
 <meta property="og:image" content="https://ronvaknins.github.io/Opticmos/assets/screenshot.png">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#181a1f">
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
 <link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/site.css">
+<script>
+  // Before first paint: follow the system's motion setting unless the visitor chose here.
+  (() => {
+    let choice = null;
+    try { choice = localStorage.getItem("motion"); } catch {}
+    const off = choice ? choice === "off" : matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.documentElement.classList.add(off ? "still" : "moving");
+  })();
+</script>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 
-<header class="top">
-  <a class="brand" href="./"><img src="assets/logo.svg" alt="" width="30" height="30">Opticmos</a>
-  <nav aria-label="Main">
+<header class="bar" id="bar">
+  <a class="brand" href="#top"><img src="assets/logo.svg" alt="" width="28" height="28">Opticmos</a>
+  <nav class="links" id="links" aria-label="Main">
+    <span class="links-mark" aria-hidden="true"></span>
+    <a href="#demo">Demo</a>
+    <a href="#formats">Formats</a>
+    <a href="#faults">Reliability</a>
     <a href="#start">Get started</a>
-    <a href="https://github.com/Ronvaknins/Opticmos">Source on GitHub</a>
+    <a class="links-star" href="https://github.com/Ronvaknins/Opticmos">Star on GitHub</a>
   </nav>
+  <span class="bar-time" id="bar-time" aria-hidden="true">00:00:00:00</span>
+  <button class="bar-icon" id="motion" type="button" aria-label="Pause animations"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path class="when-moving" fill="currentColor" d="M4 3h3v10H4zM9 3h3v10H9z"/><path class="when-still" fill="currentColor" d="M4.5 2.6 13 8l-8.5 5.4z"/></svg></button>
+  <a class="bar-icon" href="https://github.com/Ronvaknins/Opticmos" aria-label="Source code on GitHub"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></a>
+  <a class="bar-star" id="star" href="https://github.com/Ronvaknins/Opticmos" aria-label="Star Opticmos on GitHub" title="Star Opticmos on GitHub"><svg viewBox="0 0 16 16" width="19" height="19" aria-hidden="true"><path d="M8 1.6l1.95 4.03 4.45.6-3.25 3.07.8 4.4L8 11.55 4.05 13.7l.8-4.4L1.6 6.23l4.45-.6z"/></svg><span id="stars" hidden></span></a>
+  <a class="bar-get" href="https://github.com/Ronvaknins/Opticmos/releases/latest">Download</a>
+  <button class="bar-menu" id="menu" type="button" aria-expanded="false" aria-controls="links"><span class="sr">Menu</span><i></i><i></i></button>
+  <span class="scrub" aria-hidden="true"><i id="scrub"></i></span>
 </header>
 
-<main>
-  <section class="intro">
-    <h1>Record every input at once</h1>
-    <div class="intro-side">
+<main id="main">
+  <section class="hero" id="top">
+    <canvas class="signal" id="signal" aria-hidden="true"></canvas>
+    <h1><span>Record every</span> <span>input at once</span></h1>
+    <div class="band" id="band" aria-hidden="true">
+      <ol class="tracks"><li>Studio A.mov</li><li>Studio B.mov</li><li>Remote 1.mp4</li><li>Stage.mxf</li><li>Truck.ts</li><li>Line-up.mkv</li><li>Backup.mov</li></ol>
+    </div>
+    <div class="hero-foot">
       <p>Opticmos is a free ingest recorder for Windows. It takes in capture cards and network streams, shows each one live, and records them all in the format your edit needs.</p>
-      <p><a class="download" href="https://github.com/Ronvaknins/Opticmos/releases/latest">Download for Windows</a></p>
+      <p class="actions"><a class="go" href="https://github.com/Ronvaknins/Opticmos/releases/latest">Download for Windows</a><a class="ghost" href="#demo">Try the demo</a><button class="ghost play" id="play" type="button">Play animations</button></p>
     </div>
   </section>
 
-  <section class="deck" aria-label="Interactive demo of the Opticmos multiview">
-    <div class="wall" id="wall"></div>
-    <div class="transport">
-      <button class="key white" id="add" type="button"><span class="key-label">Add channel</span><span class="cap"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.7h12v2.6H2zM6.7 2h2.6v12H6.7z"/></svg></span></button>
-      <button class="key red" id="recall" type="button"><span class="lamp" aria-hidden="true"></span><span class="key-label">Record all</span><span class="cap"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/></svg></span></button>
-      <button class="key blue" id="stopall" type="button"><span class="key-label">Stop all</span><span class="cap"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10v10H3z"/></svg></span></button>
+  <section class="demo" id="demo">
+    <h2>One key rolls every channel</h2>
+    <p class="lead">Add channels and the wall refits itself. Record one, or all of them together.</p>
+    <div class="stage">
+      <div class="console" id="console">
+        <div class="wall" id="wall"></div>
+        <div class="transport">
+          <button class="key white" id="add" type="button"><span class="key-label">Add channel</span><span class="cap"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.7h12v2.6H2zM6.7 2h2.6v12H6.7z"/></svg></span></button>
+          <button class="key red" id="recall" type="button"><span class="lamp" aria-hidden="true"></span><span class="key-label">Record all</span><span class="cap"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/></svg></span></button>
+          <button class="key blue" id="stopall" type="button"><span class="key-label">Stop all</span><span class="cap"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10v10H3z"/></svg></span></button>
+        </div>
+      </div>
     </div>
-    <p class="deck-note"><span id="state" role="status">4 channels, none recording</span>. Try the keys: this is a simulation with test signals, and it refits the channels the way the app does.</p>
+    <p class="note"><span id="state" role="status">4 channels, none recording</span>. This is a simulation with test signals. The real app is below.</p>
   </section>
 
   <section class="app">
-    <h2>The app itself</h2>
-    <p>Every channel has its own preview, audio meters, timer and record key. Resize the window and the multiview follows, with nothing to scroll.</p>
     <img src="assets/screenshot.png" width="1700" height="891" loading="lazy" alt="The Opticmos window with six channels, three in each row. Two channels are recording, shown by a red border and a running timer.">
+    <div class="app-text">
+      <h2>The app itself</h2>
+      <p class="lead">Every channel has its own preview, audio meters, timer and record key. Resize the window and the multiview follows, with nothing to scroll.</p>
+    </div>
   </section>
 
-  <section class="formats">
-    <h2>What goes in, what comes out</h2>
-    <dl>
-      <div><dt>Inputs</dt><dd>Blackmagic DeckLink over SDI or HDMI. SRT, RTSP, RTMP, UDP, RTP and HLS streams. Files, and a built-in test signal.</dd></div>
-      <div><dt>Video on the GPU</dt><dd>H.264, HEVC and AV1 through NVIDIA NVENC, Intel Quick Sync or AMD AMF. Opticmos checks which ones your PC can run.</dd></div>
-      <div><dt>Video on the CPU</dt><dd>Apple ProRes, Avid DNxHR, XDCAM HD422, x264 and x265.</dd></div>
-      <div><dt>Audio</dt><dd>PCM at 16 or 24 bits, or AAC. One multichannel track, stereo pairs or separate mono tracks.</dd></div>
-      <div><dt>Files</dt><dd>MOV, MXF OP1a, MP4, MKV and MPEG-TS. The app only offers combinations that work.</dd></div>
-    </dl>
+  <section class="formats" id="formats">
+    <h2>Patch any input to any format</h2>
+    <p class="lead">Pick a video format to see which files can hold it. The app follows the same rules, so you can’t set up a recording that won’t work.</p>
+    <div class="bay" id="bay">
+      <svg class="cables" id="cables" aria-hidden="true"></svg>
+      <div class="col">
+        <h3>Inputs</h3>
+        <ul id="ins"><li>DeckLink</li><li>SRT</li><li>RTSP</li><li>RTMP</li><li>UDP, RTP</li><li>HLS</li><li>Files</li></ul>
+      </div>
+      <fieldset class="col">
+        <legend>Video</legend>
+        <div id="codecs">
+          <label><input type="radio" name="codec" value="h264" checked><span>H.264</span></label>
+          <label><input type="radio" name="codec" value="hevc"><span>HEVC</span></label>
+          <label><input type="radio" name="codec" value="av1"><span>AV1</span></label>
+          <label><input type="radio" name="codec" value="prores"><span>ProRes</span></label>
+          <label><input type="radio" name="codec" value="dnxhr"><span>DNxHR</span></label>
+          <label><input type="radio" name="codec" value="xdcam"><span>XDCAM</span></label>
+        </div>
+      </fieldset>
+      <div class="col">
+        <h3>Files</h3>
+        <ul id="outs"><li data-f="mov">MOV<small>PCM or AAC audio</small></li><li data-f="mxf">MXF<small>PCM audio</small></li><li data-f="mp4">MP4<small>AAC audio</small></li><li data-f="mkv">MKV<small>PCM or AAC audio</small></li><li data-f="ts">TS<small>AAC audio</small></li></ul>
+      </div>
+    </div>
+    <p class="bay-says" id="says" aria-live="polite">H.264 runs on NVIDIA, Intel and AMD GPUs, or on the CPU with x264. It fits in MOV, MXF, MP4, MKV and TS files.</p>
   </section>
 
-  <section class="faults">
-    <h2>When something goes wrong</h2>
-    <p>Opticmos tries to keep the file usable and the other channels running.</p>
-    <table>
-      <thead><tr><th scope="col">What happens</th><th scope="col">What Opticmos does</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">The signal drops out</th><td>Fills the gap, so picture and sound are still in sync when it returns.</td></tr>
-        <tr><th scope="row">A stream disconnects</th><td>Reconnects by itself, waiting a little longer after each failed try.</td></tr>
-        <tr><th scope="row">Storage or an encoder can’t keep up</th><td>Drops frames on that channel and shows you how many. The other channels carry on.</td></tr>
-        <tr><th scope="row">The power goes</th><td>MOV and MP4 files are written in fragments, so what was already on disk still plays.</td></tr>
-        <tr><th scope="row">The disk is nearly full</th><td>Closes the recording cleanly before the space runs out.</td></tr>
-        <tr><th scope="row">The input format changes</th><td>Starts a new file in the new format.</td></tr>
-      </tbody>
-    </table>
+  <section class="faults" id="faults">
+    <h2>Break something</h2>
+    <p class="lead">Pick a fault and watch what reaches the file. The second channel takes the hit.</p>
+    <div class="rig">
+      <fieldset class="fault-list" id="fault-list">
+        <legend class="sr">Fault</legend>
+        <label><input type="radio" name="fault" value="signal" checked><span>The signal drops out</span></label>
+        <label><input type="radio" name="fault" value="stream"><span>A stream disconnects</span></label>
+        <label><input type="radio" name="fault" value="slow"><span>The disk can’t keep up</span></label>
+        <label><input type="radio" name="fault" value="power"><span>The power goes</span></label>
+        <label><input type="radio" name="fault" value="full"><span>The disk fills up</span></label>
+        <label><input type="radio" name="fault" value="format"><span>The input format changes</span></label>
+      </fieldset>
+      <div class="scope">
+        <canvas id="tape" role="img" aria-label="Animated timeline of four channels being recorded while the chosen fault happens"></canvas>
+        <p id="fault-says" aria-live="polite">Opticmos holds the last picture and fills the sound with silence, so everything is still in sync when the signal returns.</p>
+      </div>
+    </div>
   </section>
 
   <section class="start" id="start">
-    <h2>Get started</h2>
-    <ol>
-      <li><strong>Install the Visual C++ runtime</strong> from <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe">Microsoft</a>, if your PC doesn’t have it yet.</li>
-      <li><strong>Download and unzip Opticmos</strong> from the <a href="https://github.com/Ronvaknins/Opticmos/releases/latest">latest release</a>. There is no installer.</li>
-      <li><strong>Run <code>bin\Opticmos.exe</code></strong>, press Add channel and choose an input. The program isn’t code-signed, so Windows may ask you to confirm the first time.</li>
+    <h2>Recording in three steps</h2>
+    <ol class="steps">
+      <li><h3>Install the runtime</h3><p>Get the Visual C++ runtime from <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe">Microsoft</a>, if your PC doesn’t have it yet.</p></li>
+      <li><h3>Download and unzip</h3><p>Take the ZIP from the <a href="https://github.com/Ronvaknins/Opticmos/releases/latest">latest release</a>. There is no installer.</p></li>
+      <li><h3>Add a channel</h3><p>Run <code>bin\Opticmos.exe</code>, press Add channel and choose an input. The program isn’t code-signed, so Windows may ask you to confirm.</p></li>
     </ol>
-    <p>You need 64-bit Windows 10 or 11. For DeckLink cards, also install Blackmagic’s <a href="https://www.blackmagicdesign.com/support/family/capture-and-playback">Desktop Video</a>.</p>
+    <p class="needs">You need 64-bit Windows 10 or 11. For DeckLink cards, also install Blackmagic’s <a href="https://www.blackmagicdesign.com/support/family/capture-and-playback">Desktop Video</a>.</p>
     <div class="status">
       <h3>This is version 0.1</h3>
-      <p>Stream recording, encoders and file formats are covered by automated tests. DeckLink capture is written against Blackmagic’s SDK but hasn’t been tested on a real card yet. If you have one, <a href="https://github.com/Ronvaknins/Opticmos/issues">tell us how it goes</a>.</p>
+      <p>Stream recording, encoders and file formats are covered by automated tests, except AMD encoding. If something doesn’t work with your setup, <a href="https://github.com/Ronvaknins/Opticmos/issues">tell us about it</a>.</p>
     </div>
   </section>
 </main>
 
 <footer>
   <p>Opticmos is free software under the <a href="https://github.com/Ronvaknins/Opticmos/blob/main/LICENSE">GNU GPL, version 3 or later</a>. It uses FFmpeg, Qt and the DeckLink API; see the <a href="https://github.com/Ronvaknins/Opticmos/blob/main/THIRD_PARTY_NOTICES.md">third-party notices</a>.</p>
-  <p>An independent project, not affiliated with or endorsed by NVIDIA, Blackmagic Design or any other company named here. Product names belong to their owners.</p>
+  <p>This is an open-source project, and everyone is welcome to contribute. <a href="https://github.com/Ronvaknins/Opticmos/issues">Report a problem or share an idea</a>, or <a href="https://github.com/Ronvaknins/Opticmos#contributing">send a pull request</a>.</p>
 </footer>
 
+<script src="assets/core.js"></script>
+<script src="assets/signal.js"></script>
 <script src="assets/demo.js"></script>
+<script src="assets/bay.js"></script>
+<script src="assets/faults.js"></script>
 </body>
 </html>
