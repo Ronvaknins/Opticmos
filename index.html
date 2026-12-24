@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opticmos, an open-source multi-channel recorder for Windows</title>
+<meta name="description" content="Free, open-source ingest recorder for Windows. Records capture cards and SRT, RTSP, RTMP, UDP and HLS streams at the same time, with a live preview of each.">
+<meta property="og:title" content="Opticmos, an open-source multi-channel recorder for Windows">
+<meta property="og:description" content="Records capture cards and network streams at the same time, with a live preview of each.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://ronvaknins.github.io/Opticmos/">
+<meta property="og:image" content="https://ronvaknins.github.io/Opticmos/assets/screenshot.png">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="preload" href="assets/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="./"><img src="assets/logo.svg" alt="" width="30" height="30">Opticmos</a>
+  <nav aria-label="Main">
+    <a href="#start">Get started</a>
+    <a href="https://github.com/Ronvaknins/Opticmos">Source on GitHub</a>
+  </nav>
+</header>
+
+<main>
+  <section class="intro">
+    <h1>Record every input at once</h1>
+    <div class="intro-side">
+      <p>Opticmos is a free ingest recorder for Windows. It takes in capture cards and network streams, shows each one live, and records them all in the format your edit needs.</p>
+      <p><a class="download" href="https://github.com/Ronvaknins/Opticmos/releases/latest">Download for Windows</a></p>
+    </div>
+  </section>
+
+  <section class="deck" aria-label="Interactive demo of the Opticmos multiview">
+    <div class="wall" id="wall"></div>
+    <div class="transport">
+      <button class="key white" id="add" type="button"><span class="key-label">Add channel</span><span class="cap"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6.7h12v2.6H2zM6.7 2h2.6v12H6.7z"/></svg></span></button>
+      <button class="key red" id="recall" type="button"><span class="lamp" aria-hidden="true"></span><span class="key-label">Record all</span><span class="cap"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/></svg></span></button>
+      <button class="key blue" id="stopall" type="button"><span class="key-label">Stop all</span><span class="cap"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10v10H3z"/></svg></span></button>
+    </div>
+    <p class="deck-note"><span id="state" role="status">4 channels, none recording</span>. Try the keys: this is a simulation with test signals, and it refits the channels the way the app does.</p>
+  </section>
+
+  <section class="app">
+    <h2>The app itself</h2>
+    <p>Every channel has its own preview, audio meters, timer and record key. Resize the window and the multiview follows, with nothing to scroll.</p>
+    <img src="assets/screenshot.png" width="1700" height="891" loading="lazy" alt="The Opticmos window with six channels, three in each row. Two channels are recording, shown by a red border and a running timer.">
+  </section>
+
+  <section class="formats">
+    <h2>What goes in, what comes out</h2>
+    <dl>
+      <div><dt>Inputs</dt><dd>Blackmagic DeckLink over SDI or HDMI. SRT, RTSP, RTMP, UDP, RTP and HLS streams. Files, and a built-in test signal.</dd></div>
+      <div><dt>Video on the GPU</dt><dd>H.264, HEVC and AV1 through NVIDIA NVENC, Intel Quick Sync or AMD AMF. Opticmos checks which ones your PC can run.</dd></div>
+      <div><dt>Video on the CPU</dt><dd>Apple ProRes, Avid DNxHR, XDCAM HD422, x264 and x265.</dd></div>
+      <div><dt>Audio</dt><dd>PCM at 16 or 24 bits, or AAC. One multichannel track, stereo pairs or separate mono tracks.</dd></div>
+      <div><dt>Files</dt><dd>MOV, MXF OP1a, MP4, MKV and MPEG-TS. The app only offers combinations that work.</dd></div>
+    </dl>
+  </section>
+
+  <section class="faults">
+    <h2>When something goes wrong</h2>
+    <p>Opticmos tries to keep the file usable and the other channels running.</p>
+    <table>
+      <thead><tr><th scope="col">What happens</th><th scope="col">What Opticmos does</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">The signal drops out</th><td>Fills the gap, so picture and sound are still in sync when it returns.</td></tr>
+        <tr><th scope="row">A stream disconnects</th><td>Reconnects by itself, waiting a little longer after each failed try.</td></tr>
+        <tr><th scope="row">Storage or an encoder can’t keep up</th><td>Drops frames on that channel and shows you how many. The other channels carry on.</td></tr>
+        <tr><th scope="row">The power goes</th><td>MOV and MP4 files are written in fragments, so what was already on disk still plays.</td></tr>
+        <tr><th scope="row">The disk is nearly full</th><td>Closes the recording cleanly before the space runs out.</td></tr>
+        <tr><th scope="row">The input format changes</th><td>Starts a new file in the new format.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="start" id="start">
+    <h2>Get started</h2>
+    <ol>
+      <li><strong>Install the Visual C++ runtime</strong> from <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe">Microsoft</a>, if your PC doesn’t have it yet.</li>
+      <li><strong>Download and unzip Opticmos</strong> from the <a href="https://github.com/Ronvaknins/Opticmos/releases/latest">latest release</a>. There is no installer.</li>
+      <li><strong>Run <code>bin\Opticmos.exe</code></strong>, press Add channel and choose an input. The program isn’t code-signed, so Windows may ask you to confirm the first time.</li>
+    </ol>
+    <p>You need 64-bit Windows 10 or 11. For DeckLink cards, also install Blackmagic’s <a href="https://www.blackmagicdesign.com/support/family/capture-and-playback">Desktop Video</a>.</p>
+    <div class="status">
+      <h3>This is version 0.1</h3>
+      <p>Stream recording, encoders and file formats are covered by automated tests. DeckLink capture is written against Blackmagic’s SDK but hasn’t been tested on a real card yet. If you have one, <a href="https://github.com/Ronvaknins/Opticmos/issues">tell us how it goes</a>.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Opticmos is free software under the <a href="https://github.com/Ronvaknins/Opticmos/blob/main/LICENSE">GNU GPL, version 3 or later</a>. It uses FFmpeg, Qt and the DeckLink API; see the <a href="https://github.com/Ronvaknins/Opticmos/blob/main/THIRD_PARTY_NOTICES.md">third-party notices</a>.</p>
+  <p>An independent project, not affiliated with or endorsed by NVIDIA, Blackmagic Design or any other company named here. Product names belong to their owners.</p>
+</footer>
+
+<script src="assets/demo.js"></script>
+</body>
+</html>
