@@ -22,7 +22,7 @@
   void main() {
     vec2 p = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
     float off = abs(p.y - uMid);
-    if (off > uAmp * 1.05 + uGap * 4.4) { o = vec4(0); return; }
+    if (off > uAmp * 1.05 + uGap * 4.4 + uHand.z * abs(uHand.y - uMid) * 0.55) { o = vec4(0); return; }
     float u = (uHead - p.x) / (900.0 * uDpr);   // distance from the head: left is positive
     float t = uTime;
     vec3 c = vec3(0);
