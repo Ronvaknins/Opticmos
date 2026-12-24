@@ -25,7 +25,10 @@ $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is 10x slower wit
 
 $FFmpegVersion = '8.1.2'
 $QtVersion = '6.11.3'
-$QtBuild = '6.11.3-0-202609240253'
+# Qt sometimes rebuilds a release and deletes the previous build from its server. When that
+# happens, open $QtRepo in a browser, put the new build number here, and copy the SHA-256
+# values that Qt publishes next to each file (add ".sha256" to the file's address).
+$QtBuild = '6.11.3-0-202610220312'
 $QtRepo = 'https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6113/qt6_6113_msvc2022_64/qt.qt6.6113.win64_msvc2022_64'
 $QtSuffix = 'Windows-Windows_11_24H2-MSVC2022-Windows-Windows_11_24H2-X86_64.7z'
 
@@ -41,14 +44,14 @@ $Components = @(
     @{
         Name   = 'qtbase'
         Url    = "$QtRepo/$($QtBuild)qtbase-$QtSuffix"
-        Sha256 = '3ddf0017b4b67cb56018ed5a6af6a54865a40bdc735111a50e5e169e893558e5'
+        Sha256 = '68be61b613b963daf206834fdcc57dd3b84baff3082e50679e5846ca4a7a8b86'
         Dest   = "qt\$QtVersion\msvc2022_64"
         Marker = 'lib\cmake\Qt6\Qt6Config.cmake'
     },
     @{
         Name   = 'qtsvg'
         Url    = "$QtRepo/$($QtBuild)qtsvg-$QtSuffix"
-        Sha256 = 'eca8f4cff2f5ba79808b68335e8799b4b875ad62d415c44ac8218048f1720b10'
+        Sha256 = 'e8c789e1a059601dd82114dd9560952891e7c8e94e1cb291166eb61d74800353'
         Dest   = "qt\$QtVersion\msvc2022_64"
         Marker = 'lib\cmake\Qt6Svg\Qt6SvgConfig.cmake'
     }
@@ -59,7 +62,8 @@ function Get-Archive([hashtable]$c, [string]$downloads) {
     if (-not (Test-Path $file)) {
         Write-Host "  downloading $($c.Url)"
         $tmp = "$file.part"
-        Invoke-WebRequest -UseBasicParsing -Uri $c.Url -OutFile $tmp
+        try { Invoke-WebRequest -UseBasicParsing -Uri $c.Url -OutFile $tmp }
+        catch { throw "$($c.Name): download failed ($($_.Exception.Message)). If the file is gone from the server, update the pinned version at the top of this script." }
         Move-Item -Force $tmp $file
     }
     $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant()
